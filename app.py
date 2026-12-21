@@ -219,5 +219,87 @@ with st.sidebar:
                         "fecha_vencimiento": (ahora_ec() + datetime.timedelta(days=30)).isoformat()
                     }).execute()
                     st.success("✅ Finca activada por 30 días.")
-    else:
-      with tab_hist: st.subheader("📊 Bitácora Guardada"); regs = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=True).limit(50).execute().data if supabase else []; st.dataframe(regs if regs else [{"Estado": "Aún no hay registros guardados."}], use_container_width=True, hide_index=True)
+       else:
+        modo_admin = False
+
+    if st.button("Cerrar Sesión"):
+        st.session_state.iq_logged = False
+        st.rerun()
+
+st.markdown('<p class="big-title">🦐 resilenIQ2411</p><p class="sub-title">Copiloto Predictivo de Oxígeno, Tolvas y Cosecha (100% IA)</p>', unsafe_allow_html=True)
+st.markdown(f"<div class='sello-tiempo'>🕒 Hora Ecuador: {ahora_ec().strftime('%d/%m/%Y - %H:%M')} | 📍 {st.session_state.iq_finca}</div>", unsafe_allow_html=True)
+
+tab_cliente, tab_pro, tab_hist = st.tabs(["🚦 Semáforo & Tolva Diaria", "💰 Proyección Cosecha & Utilidad ($)", "📊 Bitácora Guardada"])
+
+with tab_cliente:
+    st.markdown("#### 📸 Subir Foto de Bitácora / Excel (Opcional) o Ingresar Datos")
+    foto_hoja = st.file_uploader("Sube la foto de la hoja de producción:", type=["png", "jpg", "jpeg"])
+    if foto_hoja:
+        st.image(foto_hoja, caption="Hoja cargada", width=350)
+
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        piscina_id = st.text_input("Piscina:", value="Piscina 01")
+        hectareas = st.number_input("Hectáreas (ha):", min_value=0.1, value=1.8, step=0.1)
+    with c2:
+        poblacion = st.number_input("Población Actual (animales):", min_value=1000, value=230000, step=5000)
+        peso_g = st.number_input("Peso Promedio (gramos):", min_value=0.1, value=6.77, step=0.1)
+    with c3:
+        alim_tabla_kg = st.number_input("Alimento Tabla (kg/día):", min_value=0.0, value=182.0, step=5.0)
+        cons_tolva_kg = st.number_input("Consumo Tolva + Voleo (kg):", min_value=0.0, value=0.0, step=5.0)
+    with c4:
+        oxigeno_tarde = st.number_input("Oxígeno 4:00 p.m. (mg/L):", min_value=1.0, max_value=12.0, value=5.2, step=0.1)
+        temp_agua = st.number_input("Temperatura Agua (°C):", min_value=20.0, max_value=36.0, value=28.0, step=0.2)
+
+    aireadores_ha = st.slider("Aireadores por hectárea:", min_value=0.0, max_value=10.0, value=2.0, step=0.5)
+
+    if st.button("⚡ Ejecutar Diagnóstico, Guardar & Generar Informe IA", use_container_width=True):
+        datos_in = {"hectareas": hectareas, "poblacion": poblacion, "peso_g": peso_g, "oxigeno_tarde": oxigeno_tarde, "temp_agua": temp_agua, "alim_tabla_kg": alim_tabla_kg, "cons_tolva_kg": cons_tolva_kg, "aireadores_ha": aireadores_ha}
+        res = motor_caja_negra_camaron(datos_in, clima, es_aguaje)
+        ahorro_usd = round(res["sacos_ahorrados"] * 34.5, 2)
+        if supabase:
+            try:
+                supabase.table("iq2411_bitacora").insert({"owner_cedula": st.session_state.iq_cedula, "nombre_finca": st.session_state.iq_finca, "piscina": piscina_id.strip(), "fecha_ec": ahora_ec().date().isoformat(), "peso_g": peso_g, "oxigeno_tarde": oxigeno_tarde, "oxigeno_madrugada_est": res["ox_madrugada"], "temp_agua": temp_agua, "bandejas_pct": res["pct_consumo"], "sacos_sugeridos": res["sacos_sugeridos"], "sacos_ahorrados": res["sacos_ahorrados"], "ahorro_usd": ahorro_usd, "semaforo": res["semaforo"], "orden_operativa": res["orden"], "riesgo_mortalidad_privado": res["riesgo_mort_privado"]}).execute()
+            except Exception:
+                pass
+        color_hex = "#00ff87" if res["semaforo"] == "VERDE" else ("#ffd166" if res["semaforo"] == "AMARILLO" else "#ff4757")
+        icono_sem = "🟢" if res["semaforo"] == "VERDE" else ("🟡" if res["semaforo"] == "AMARILLO" else "🔴")
+        st.markdown(f"<div style='background-color:#162232; border:2px solid {color_hex}; border-radius:12px; padding:20px; margin-top:15px;'><h2 style='color:{color_hex}; margin-top:0;'>{icono_sem} SEMÁFORO {res['semaforo']} — {piscina_id}</h2><p style='font-size:1.15rem; font-weight:bold;'>{res['orden']}</p></div>", unsafe_allow_html=True)
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Oxígeno Proyectado 4:00 a.m.", f"{res['ox_madrugada']} mg/L", delta=f"{round(res['ox_madrugada'] - oxigeno_tarde, 2)} mg/L")
+        m2.metric("Ración Sugerida Hoy", f"{res['sacos_sugeridos']} sacos", delta=f"-{res['sacos_ahorrados']} sacos ahorro" if res["sacos_ahorrados"] > 0 else "Ración completa")
+        m3.metric("Biomasa Viva Estimada", f"{res['biomasa_lbs']:,.0f} lbs")
+        m4.metric("Ahorro Balanceado Hoy", f"${ahorro_usd} USD")
+        if modo_admin:
+            st.warning(f"🔐 **MOTOR PRIVADO ADMIN:** Riesgo Mortalidad 48h = **{res['riesgo_mort_privado']}%** | Biomasa = {res['biomasa_kg']} kg.")
+        with st.spinner("🧠 Redactando informe ejecutivo técnico..."):
+            informe_wa = generar_informe_gerencial_ia(st.session_state.iq_finca, zona_sel, piscina_id, datos_in, clima, lunar_txt, res)
+            st.markdown("#### 📲 Informe Ejecutivo Listo para Gerencia (WhatsApp)")
+            st.text_area("Vista previa:", value=informe_wa, height=160)
+            url_wa = "https://wa." + "me/?text=" + urllib.parse.quote(informe_wa)
+            st.link_button("📤 Enviar Informe por WhatsApp", url_wa, use_container_width=True)
+
+with tab_pro:
+    st.markdown("#### 💰 Proyección Financiera de Cosecha & FCA Real")
+    p1, p2, p3 = st.columns(3)
+    with p1:
+        talla_obj = st.selectbox("Talla Objetivo:", list(PRECIOS_EMPACADORA_EC.keys()), index=0)
+        precio_lb = st.number_input("Precio Empacadora ($/lb):", min_value=0.50, value=PRECIOS_EMPACADORA_EC[talla_obj], step=0.05)
+    with p2:
+        kg_acumulados = st.number_input("Alimento Acumulado (kg):", min_value=1.0, value=1426.0, step=10.0)
+        costo_saco = st.number_input("Costo por Saco ($ USD):", min_value=15.0, value=34.50, step=0.5)
+    with p3:
+        otros_costos_ha = st.number_input("Larva, Bombeo y Nómina ($/ha):", min_value=500.0, value=2500.0, step=100.0)
+    biomasa_actual_lbs = ((poblacion * peso_g) / 1000.0) * 2.20462
+    fca_real = round(kg_acumulados / max(biomasa_actual_lbs / 2.20462, 1.0), 2)
+    ingreso_bruto = biomasa_actual_lbs * precio_lb
+    costo_operativo_tot = (otros_costos_ha * hectareas) + ((kg_acumulados / 25.0) * costo_saco)
+    utilidad_neta = ingreso_bruto - costo_operativo_tot
+    f1, f2, f3, f4 = st.columns(4)
+    f1.metric("FCA Real Actual", f"{fca_real}", delta="Óptimo (< 1.35)" if fca_real <= 1.35 else "Alto", delta_color="inverse")
+    f2.metric("Venta Bruta Estimada", f"${ingreso_bruto:,.2f} USD")
+    f3.metric("Costo Total Corrida", f"${costo_operativo_tot:,.2f} USD")
+    f4.metric("Utilidad Neta Proyectada", f"${utilidad_neta:,.2f} USD", delta=f"${round(utilidad_neta / max(hectareas, 0.5), 0):,.0f} / ha")
+
+with tab_hist: st.subheader("📊 Bitácora Guardada"); regs = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=True).limit(50).execute().data if supabase else []; st.dataframe(regs if regs else [{"Estado": "Aún no hay registros guardados."}], use_container_width=True, hide_index=True)
+
