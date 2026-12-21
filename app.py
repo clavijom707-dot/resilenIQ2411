@@ -201,6 +201,7 @@ with st.sidebar:
     lunar_txt, es_aguaje = fase_lunar_aguaje()
 
     st.info(f"🛰️ **Clima Satelital ({zona_sel.split('(')[0].strip()}):**\n* Temp. Aire: **{clima['temp_aire']}°C**\n* Nubosidad Tarde: **{clima['nubosidad_tarde']}%**\n* Lluvia Nocturna: **{clima['prob_lluvia']}%**\n* Marea: **{lunar_txt}**")
+    modo_admin = False
 
     if st.session_state.iq_cedula == CEDULA_ADMIN:
         st.divider()
@@ -218,8 +219,7 @@ with st.sidebar:
                         "password_hash": hashlib.sha256(f_pass.strip().encode()).hexdigest(),
                         "fecha_vencimiento": (ahora_ec() + datetime.timedelta(days=30)).isoformat()
                     }).execute()
-                    st.success("✅ Finca activada por 30 días.")
-       else:
+                
                 modo_admin = False
 
     if st.button("Cerrar Sesión"):
