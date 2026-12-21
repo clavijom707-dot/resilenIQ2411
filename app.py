@@ -1,5 +1,5 @@
 import streamlit as st
-import requests, datetime, math, hashlib, urllib.parse
+import requests, datetime, math, hashlib, urllib.parse, base64, json
 import pandas as pd
 from zoneinfo import ZoneInfo
 from supabase import create_client
@@ -57,7 +57,7 @@ h1, h2, h3, p, span, label { color: #ffffff !important; }
 .stAlert > div { background-color: #162232 !important; color: #ffffff !important; border: 1px solid #00e5ff !important; }
 </style>""", unsafe_allow_html=True)
 
-for k, v in [("iq_logged", False), ("iq_cedula", None), ("iq_finca", "Camaronera Demo"), ("iq_zona", "Durán / Taura (Guayas)"), ("iq_plan", "PRO")]:
+for k, v in [("iq_logged", False), ("iq_cedula", None), ("iq_finca", "Camaronera Demo"), ("iq_zona", "La Libertad / Santa Elena / Chanduy"), ("iq_plan", "PRO")]:
     if k not in st.session_state:
         st.session_state[k] = v
 
@@ -83,7 +83,7 @@ if not st.session_state.iq_logged:
                     st.session_state.iq_logged = True
                     st.session_state.iq_cedula = usr["cedula"]
                     st.session_state.iq_finca = usr["nombre_finca"]
-                    st.session_state.iq_zona = usr.get("zona", "Durán / Taura (Guayas)")
+                    st.session_state.iq_zona = usr.get("zona", "La Libertad / Santa Elena / Chanduy")
                     st.session_state.iq_plan = usr.get("plan", "ESENCIAL")
                     st.rerun()
                 else:
@@ -93,14 +93,17 @@ if not st.session_state.iq_logged:
     st.stop()
 ZONAS_CAMARONERAS_EC = {
     "La Libertad / Santa Elena / Chanduy": (-2.23, -80.91),
-    "Durán / Taura (Guayas)": (-2.28, -79.75), "Naranjal / Balao (Guayas)": (-2.67, -79.62),    
-    "Puná / Golfo de Guayaquil": (-2.83, -80.02), "Machala / Santa Rosa (El Oro)": (-3.35, -79.96),
-    "Bahía / San Vicente (Manabí)": (-0.60, -80.42), "Pedernales / Cojimíes (Manabí)": (0.07, -80.05),
+    "Durán / Taura (Guayas)": (-2.28, -79.75),
+    "Naranjal / Balao (Guayas)": (-2.67, -79.62),
+    "Puná / Golfo de Guayaquil": (-2.83, -80.02),
+    "Machala / Santa Rosa (El Oro)": (-3.35, -79.96),
+    "Bahía / San Vicente (Manabí)": (-0.60, -80.42),
+    "Pedernales / Cojimíes (Manabí)": (0.07, -80.05),
     "San Lorenzo / Muisne (Esmeraldas)": (1.28, -78.83)
 }
 
 PRECIOS_EMPACADORA_EC = {
-    "10g (Cola 71/90)": 1.65, "12g (Cola 61/70)": 1.85, "15g (Cola 51/60)": 2.15,
+    "7g-10g (Cola 71/90)": 1.65, "12g (Cola 61/70)": 1.85, "15g (Cola 51/60)": 2.15,
     "18g (Cola 41/50)": 2.45, "22g (Cola 36/40)": 2.75, "26g (Cola 31/35)": 3.05
 }
 
@@ -113,9 +116,9 @@ def obtener_clima_satelital(lat, lon):
         cur, hourly = res.get("current", {}), res.get("hourly", {})
         nubes = hourly.get("cloud_cover", [50]*24)[12:18]
         lluvia = hourly.get("precipitation_probability", [0]*24)[18:24]
-        return {"temp_aire": cur.get("temperature_2m", 28.5), "nubosidad_tarde": round(sum(nubes)/max(len(nubes),1), 1), "prob_lluvia": max(lluvia) if lluvia else 0}
+        return {"temp_aire": cur.get("temperature_2m", 27.5), "nubosidad_tarde": round(sum(nubes)/max(len(nubes),1), 1), "prob_lluvia": max(lluvia) if lluvia else 0}
     except Exception:
-        return {"temp_aire": 28.5, "nubosidad_tarde": 45.0, "prob_lluvia": 20}
+        return {"temp_aire": 27.5, "nubosidad_tarde": 45.0, "prob_lluvia": 20}
 
 def fase_lunar_aguaje():
     dias = (ahora_ec().date() - datetime.date(2025, 11, 20)).days % 29.53
@@ -124,14 +127,13 @@ def fase_lunar_aguaje():
     return "🌗 Quiebra / Marea Normal (Alimentación estable)", False
 
 def motor_caja_negra_camaron(datos, clima, es_aguaje):
-    has, densidad, peso_g = datos["hectareas"], datos["densidad"], datos["peso_g"]
-    superv, ox_tarde, temp_agua = datos["supervivencia"] / 100.0, datos["oxigeno_tarde"], datos["temp_agua"]
-    bandejas_pct, aireadores_ha = datos["bandejas_pct"], datos["aireadores_ha"]
+    has, poblacion, peso_g = datos["hectareas"], datos["poblacion"], datos["peso_g"]
+    ox_tarde, temp_agua = datos["oxigeno_tarde"], datos["temp_agua"]
+    alim_tabla_kg, cons_tolva_kg, aireadores_ha = datos["alim_tabla_kg"], datos["cons_tolva_kg"], datos["aireadores_ha"]
 
-    biomasa_kg = (has * 10000 * densidad * superv * peso_g) / 1000.0
+    biomasa_kg = (poblacion * peso_g) / 1000.0
     biomasa_lbs = biomasa_kg * 2.20462
-    pct_alim = 0.055 if peso_g < 4 else (0.038 if peso_g < 8 else (0.028 if peso_g < 12 else (0.022 if peso_g < 16 else 0.017)))
-    sacos_base = (biomasa_kg * pct_alim) / 25.0
+    pct_consumo = round((cons_tolva_kg / max(alim_tabla_kg, 1.0)) * 100.0, 1)
 
     factor_carga = (biomasa_lbs / max(has, 0.5)) / 3500.0
     factor_temp = max(0.8, (temp_agua - 24.0) / 5.0)
@@ -140,35 +142,49 @@ def motor_caja_negra_camaron(datos, clima, es_aguaje):
     ox_madrugada_est = round(max(0.5, ox_tarde - max(0.6, caida_nocturna)), 2)
 
     riesgo_mort = 8.0 + (42.0 if ox_madrugada_est < 2.2 else (22.0 if ox_madrugada_est < 3.0 else 0.0))
-    riesgo_mort += (28.0 if bandejas_pct < 65 else (12.0 if bandejas_pct < 80 else 0.0))
-    if temp_agua > 31.0 or temp_agua < 24.5: riesgo_mort += 14.0
-    if clima["prob_lluvia"] >= 60: riesgo_mort += 10.0
-    if es_aguaje: riesgo_mort += 8.0
+    if cons_tolva_kg == 0 and alim_tabla_kg > 20:
+        riesgo_mort += 34.0
+    elif pct_consumo < 65:
+        riesgo_mort += 22.0
+    if temp_agua > 31.0 or temp_agua < 24.0:
+        riesgo_mort += 14.0
+    if clima["prob_lluvia"] >= 60:
+        riesgo_mort += 10.0
+    if es_aguaje:
+        riesgo_mort += 8.0
     riesgo_mort = round(min(95.0, riesgo_mort), 1)
 
-    factor_ajuste = 1.0 - (0.30 if bandejas_pct < 70 else (0.15 if bandejas_pct < 85 else 0.0))
-    if ox_madrugada_est < 2.8: factor_ajuste -= 0.25
-    if es_aguaje: factor_ajuste -= 0.15
-    if clima["prob_lluvia"] >= 65: factor_ajuste -= 0.15
-    factor_ajuste = max(0.0, factor_ajuste)
-
-    sacos_sugeridos = round(sacos_base * factor_ajuste, 1)
-    sacos_ahorrados = round(max(0.0, sacos_base - sacos_sugeridos), 1)
-
-    if ox_madrugada_est < 2.3 or riesgo_mort >= 55:
-        semaforo, orden = "ROJO", "🚨 ALERTA CRÍTICA: Encender el 100% de aireadores desde las 9:00 p.m. Suspender ración nocturna y verificar recambio de agua al amanecer."
-    elif ox_madrugada_est < 3.1 or riesgo_mort >= 30:
-        semaforo, orden = "AMARILLO", f"⚠️ PRECAUCIÓN PREVENTIVA: Encender aireación de apoyo desde las 11:00 p.m. Reducir ración a {sacos_sugeridos} sacos hoy (ahorro de {sacos_ahorrados} sacos)."
+    if cons_tolva_kg == 0 and alim_tabla_kg > 20:
+        kg_sugeridos = 0.0
     else:
-        semaforo, orden = "VERDE", f"✅ OPERACIÓN ÓPTIMA: Mantener aireación estándar y distribuir {sacos_sugeridos} sacos en 3 tomas."
+        factor_ajuste = 1.0 - (0.25 if pct_consumo < 70 else 0.0)
+        if ox_madrugada_est < 2.8: factor_ajuste -= 0.25
+        if es_aguaje: factor_ajuste -= 0.15
+        kg_sugeridos = round(alim_tabla_kg * max(0.0, factor_ajuste), 1)
 
-    return {"biomasa_lbs": round(biomasa_lbs, 0), "sacos_base": round(sacos_base, 1), "sacos_sugeridos": sacos_sugeridos, "sacos_ahorrados": sacos_ahorrados, "ox_madrugada": ox_madrugada_est, "semaforo": semaforo, "orden": orden, "riesgo_mort_privado": riesgo_mort}
+    sacos_sugeridos = round(kg_sugeridos / 25.0, 1)
+    sacos_ahorrados = round(max(0.0, (alim_tabla_kg - kg_sugeridos) / 25.0), 1)
+
+    if cons_tolva_kg == 0 and alim_tabla_kg > 20:
+        semaforo = "ROJO"
+        orden = f"🚨 ALERTA DE CONSUMO CERO (0 kg vs {alim_tabla_kg} kg tabla): Mantener tolva cerrada para evitar contaminación de fondo, reforzar aireación de madrugada y verificar muda/estrés."
+    elif ox_madrugada_est < 2.3 or riesgo_mort >= 55:
+        semaforo = "ROJO"
+        orden = "🚨 ALERTA CRÍTICA DE OXÍGENO: Encender 100% de aireadores desde las 9:00 p.m. y suspender ración nocturna."
+    elif ox_madrugada_est < 3.1 or riesgo_mort >= 30:
+        semaforo = "AMARILLO"
+        orden = f"⚠️ PRECAUCIÓN PREVENTIVA: Encender aireación de apoyo desde las 11:00 p.m. Ajustar ración a {kg_sugeridos} kg ({sacos_sugeridos} sacos, ahorro {sacos_ahorrados} sacos)."
+    else:
+        semaforo = "VERDE"
+        orden = f"✅ OPERACIÓN ÓPTIMA: Mantener aireación estándar y dosificar {kg_sugeridos} kg ({sacos_sugeridos} sacos) en tolva."
+
+    return {"biomasa_lbs": round(biomasa_lbs, 0), "biomasa_kg": round(biomasa_kg, 1), "pct_consumo": pct_consumo, "sacos_sugeridos": sacos_sugeridos, "sacos_ahorrados": sacos_ahorrados, "ox_madrugada": ox_madrugada_est, "semaforo": semaforo, "orden": orden, "riesgo_mort_privado": riesgo_mort}
 
 def generar_informe_gerencial_ia(finca, zona, piscina, datos, clima, lunar_txt, res):
-    fallback = f"*REPORTE resilenIQ2411 — {finca} ({piscina})*\nEstado: *{res['semaforo']}*\nOxigeno proy. 4:00 AM: *{res['ox_madrugada']} mg/L*\nRacion sugerida: *{res['sacos_sugeridos']} sacos* (Ahorro: {res['sacos_ahorrados']} sacos)\n{res['orden']}"
+    fallback = f"*REPORTE OPERATIVO resilenIQ2411*\nFinca: {finca} | {piscina} ({datos['hectareas']} ha)\nBiomasa: *{res['biomasa_lbs']:,.0f} lbs* ({datos['poblacion']:,} animales a {datos['peso_g']}g)\nSemaforo: *{res['semaforo']}*\nOxigeno proy. 4AM: *{res['ox_madrugada']} mg/L*\nRacion sugerida: *{res['sacos_sugeridos']} sacos* (Ahorro: {res['sacos_ahorrados']} sacos)\n{res['orden']}"
     if not client_ia:
         return fallback
-    prompt = f"Redacta un informe ejecutivo breve (maximo 110 palabras) para el dueño/gerente de la camaronera '{finca}' ({zona}), {piscina}. Datos: Peso {datos['peso_g']}g, Oxigeno 4PM {datos['oxigeno_tarde']} mg/L, Temp {datos['temp_agua']}°C, Bandejas {datos['bandejas_pct']}%. Clima: Nubosidad {clima['nubosidad_tarde']}%, Lluvia nocturna {clima['prob_lluvia']}%, Marea: {lunar_txt}. Resultado: Semaforo {res['semaforo']}, Oxigeno proy. 4AM {res['ox_madrugada']} mg/L, Racion sugerida {res['sacos_sugeridos']} sacos (ahorro {res['sacos_ahorrados']} sacos). REGLA: No menciones porcentajes de mortalidad ni formulas internas. Usa formato limpio con negritas de WhatsApp (*texto*) y cierra con la orden operativa."
+    prompt = f"Redacta un informe ejecutivo breve (maximo 110 palabras) para el dueño/gerente de la camaronera '{finca}' ({zona}), {piscina} ({datos['hectareas']} ha). Poblacion: {datos['poblacion']:,} animales, Peso: {datos['peso_g']}g, Biomasa: {res['biomasa_lbs']:,.0f} lbs. Alimento tabla: {datos['alim_tabla_kg']} kg, Consumo tolva: {datos['cons_tolva_kg']} kg. Oxigeno 4PM: {datos['oxigeno_tarde']} mg/L -> Proy. 4AM: {res['ox_madrugada']} mg/L. Clima: Nubosidad {clima['nubosidad_tarde']}%, Lluvia nocturna {clima['prob_lluvia']}%, Marea: {lunar_txt}. Semaforo: {res['semaforo']}. REGLA: No menciones porcentajes de mortalidad ni formulas internas. Usa formato limpio de WhatsApp (*texto*) y cierra con la orden operativa."
     try:
         r = client_ia.chat.completions.create(model="deepseek-chat", messages=[{"role": "system", "content": "Director tecnico acuicola en Ecuador. Reportes ejecutivos claros para WhatsApp."}, {"role": "user", "content": prompt}], temperature=0.3, timeout=25)
         return next(iter(r.choices)).message.content.strip()
@@ -210,33 +226,35 @@ with st.sidebar:
         st.session_state.iq_logged = False
         st.rerun()
 
-st.markdown('<p class="big-title">🦐 resilenIQ2411</p><p class="sub-title">Copiloto Predictivo de Oxígeno, Balanceado y Cosecha (100% IA)</p>', unsafe_allow_html=True)
+st.markdown('<p class="big-title">🦐 resilenIQ2411</p><p class="sub-title">Copiloto Predictivo de Oxígeno, Tolvas y Cosecha (100% IA)</p>', unsafe_allow_html=True)
 st.markdown(f"<div class='sello-tiempo'>🕒 Hora Ecuador: {ahora_ec().strftime('%d/%m/%Y - %H:%M')} | 📍 {st.session_state.iq_finca}</div>", unsafe_allow_html=True)
 
-tab_cliente, tab_pro, tab_hist = st.tabs(["🚦 Semáforo & Ración Diaria", "💰 Proyección Cosecha & Utilidad ($)", "📊 Bitácora Guardada"])
+tab_cliente, tab_pro, tab_hist = st.tabs(["🚦 Semáforo & Tolva Diaria", "💰 Proyección Cosecha & Utilidad ($)", "📊 Bitácora Guardada"])
 
 with tab_cliente:
-    st.markdown("#### 📋 Lectura de Campo (4:00 p.m.) — Predicción Nocturna Automática")
+    st.markdown("#### 📸 Subir Foto de Bitácora / Excel (Opcional) o Ingresar Datos")
+    foto_hoja = st.file_uploader("Sube la foto de la hoja de producción para archivarla y analizarla:", type=["png", "jpg", "jpeg"])
+    if foto_hoja:
+        st.image(foto_hoja, caption="Hoja de producción cargada", width=360)
+
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        piscina_id = st.text_input("Piscina:", value="Piscina 04")
-        hectareas = st.number_input("Hectáreas (ha):", min_value=0.5, value=8.5, step=0.5)
+        piscina_id = st.text_input("Piscina:", value="Piscina 01")
+        hectareas = st.number_input("Hectáreas (ha):", min_value=0.1, value=1.8, step=0.1)
     with c2:
-        densidad = st.number_input("Densidad (larvas/m²):", min_value=1, value=14, step=1)
-        peso_g = st.number_input("Peso Promedio (gramos):", min_value=0.5, value=11.5, step=0.5)
+        poblacion = st.number_input("Población Actual (animales):", min_value=1000, value=230000, step=5000)
+        peso_g = st.number_input("Peso Promedio (gramos):", min_value=0.1, value=6.77, step=0.1)
     with c3:
-        oxigeno_tarde = st.number_input("Oxígeno 4:00 p.m. (mg/L):", min_value=1.0, max_value=12.0, value=5.4, step=0.1)
-        temp_agua = st.number_input("Temperatura Agua (°C):", min_value=20.0, max_value=36.0, value=29.2, step=0.2)
+        alim_tabla_kg = st.number_input("Alimento Tabla (kg/día):", min_value=0.0, value=182.0, step=5.0)
+        cons_tolva_kg = st.number_input("Consumo Tolva + Voleo (kg):", min_value=0.0, value=0.0, step=5.0)
     with c4:
-        bandejas_pct = st.number_input("Consumo Bandejas (%):", min_value=0, max_value=100, value=78, step=5)
-        aireadores_ha = st.number_input("Aireadores por ha:", min_value=0.0, max_value=12.0, value=2.0, step=0.5)
+        oxigeno_tarde = st.number_input("Oxígeno 4:00 p.m. (mg/L):", min_value=1.0, max_value=12.0, value=5.2, step=0.1)
+        temp_agua = st.number_input("Temperatura Agua (°C):", min_value=20.0, max_value=36.0, value=28.0, step=0.2)
 
-    col_ex1, col_ex2 = st.columns(2)
-    with col_ex1: salinidad = st.number_input("Salinidad (ppt):", min_value=0.0, max_value=45.0, value=18.0, step=1.0)
-    with col_ex2: supervivencia = st.number_input("Supervivencia Estimada (%):", min_value=20.0, max_value=100.0, value=82.0, step=1.0)
+    aireadores_ha = st.slider("Aireadores por hectárea:", min_value=0.0, max_value=10.0, value=2.0, step=0.5)
 
     if st.button("⚡ Ejecutar Diagnóstico, Guardar & Generar Informe IA", use_container_width=True):
-        datos_in = {"hectareas": hectareas, "densidad": densidad, "peso_g": peso_g, "supervivencia": supervivencia, "oxigeno_tarde": oxigeno_tarde, "temp_agua": temp_agua, "salinidad": salinidad, "bandejas_pct": bandejas_pct, "aireadores_ha": aireadores_ha}
+        datos_in = {"hectareas": hectareas, "poblacion": poblacion, "peso_g": peso_g, "oxigeno_tarde": oxigeno_tarde, "temp_agua": temp_agua, "alim_tabla_kg": alim_tabla_kg, "cons_tolva_kg": cons_tolva_kg, "aireadores_ha": aireadores_ha}
         res = motor_caja_negra_camaron(datos_in, clima, es_aguaje)
         ahorro_usd = round(res["sacos_ahorrados"] * 34.5, 2)
 
@@ -246,7 +264,7 @@ with tab_cliente:
                     "owner_cedula": st.session_state.iq_cedula, "nombre_finca": st.session_state.iq_finca,
                     "piscina": piscina_id.strip(), "fecha_ec": ahora_ec().date().isoformat(),
                     "peso_g": peso_g, "oxigeno_tarde": oxigeno_tarde, "oxigeno_madrugada_est": res["ox_madrugada"],
-                    "temp_agua": temp_agua, "bandejas_pct": bandejas_pct, "sacos_sugeridos": res["sacos_sugeridos"],
+                    "temp_agua": temp_agua, "bandejas_pct": res["pct_consumo"], "sacos_sugeridos": res["sacos_sugeridos"],
                     "sacos_ahorrados": res["sacos_ahorrados"], "ahorro_usd": ahorro_usd,
                     "semaforo": res["semaforo"], "orden_operativa": res["orden"], "riesgo_mortalidad_privado": res["riesgo_mort_privado"]
                 }).execute()
@@ -264,7 +282,7 @@ with tab_cliente:
         m4.metric("Ahorro Balanceado Hoy", f"${ahorro_usd} USD")
 
         if modo_admin:
-            st.warning(f"🔐 **MOTOR PRIVADO ADMIN (Oculto al cliente):** Índice de Riesgo de Mortalidad a 48h = **{res['riesgo_mort_privado']}%** | Ración teórica sin ajuste = {res['sacos_base']} sacos.")
+            st.warning(f"🔐 **MOTOR PRIVADO ADMIN (Oculto al cliente):** Índice de Riesgo de Mortalidad a 48h = **{res['riesgo_mort_privado']}%** | Biomasa = {res['biomasa_kg']} kg.")
 
         with st.spinner("🧠 Redactando informe ejecutivo técnico para gerencia..."):
             informe_wa = generar_informe_gerencial_ia(st.session_state.iq_finca, zona_sel, piscina_id, datos_in, clima, lunar_txt, res)
@@ -275,27 +293,27 @@ with tab_cliente:
 
 with tab_pro:
     if st.session_state.iq_plan != "PRO" and st.session_state.iq_cedula != CEDULA_ADMIN:
-        st.info("💎 Este módulo financiero está disponible en el **Plan Gerencial Pro**. Contáctanos para activar la proyección de cosecha y utilidad neta de tu finca.")
+        st.info("💎 Este módulo financiero está disponible en el **Plan Gerencial Pro**.")
     else:
-        st.markdown("#### 💰 Proyección Financiera de Cosecha & Rentabilidad")
+        st.markdown("#### 💰 Proyección Financiera de Cosecha & FCA Real")
         p1, p2, p3 = st.columns(3)
         with p1:
-            talla_obj = st.selectbox("Talla Objetivo de Cosecha:", list(PRECIOS_EMPACADORA_EC.keys()), index=2)
+            talla_obj = st.selectbox("Talla Objetivo de Cosecha:", list(PRECIOS_EMPACADORA_EC.keys()), index=0)
             precio_lb = st.number_input("Precio Empacadora ($/lb):", min_value=0.50, value=PRECIOS_EMPACADORA_EC[talla_obj], step=0.05)
         with p2:
-            sacos_acumulados = st.number_input("Sacos Consumidos Acumulados:", min_value=1.0, value=680.0, step=10.0)
+            kg_acumulados = st.number_input("Alimento Consumido Acumulado (kg):", min_value=1.0, value=1426.0, step=10.0)
             costo_saco = st.number_input("Costo Promedio por Saco ($ USD):", min_value=15.0, value=34.50, step=0.5)
         with p3:
-            otros_costos_ha = st.number_input("Larva, Bombeo y Nómina ($/ha):", min_value=500.0, value=2800.0, step=100.0)
+            otros_costos_ha = st.number_input("Larva, Bombeo y Nómina ($/ha):", min_value=500.0, value=2500.0, step=100.0)
 
-        biomasa_actual_lbs = (hectareas * 10000 * densidad * (supervivencia / 100.0) * peso_g / 1000.0) * 2.20462
-        fca_real = round((sacos_acumulados * 25.0) / max(biomasa_actual_lbs / 2.20462, 1.0), 2)
+        biomasa_actual_lbs = ((poblacion * peso_g) / 1000.0) * 2.20462
+        fca_real = round(kg_acumulados / max(biomasa_actual_lbs / 2.20462, 1.0), 2)
         ingreso_bruto = biomasa_actual_lbs * precio_lb
-        costo_operativo_tot = (otros_costos_ha * hectareas) + (sacos_acumulados * costo_saco)
+        costo_operativo_tot = (otros_costos_ha * hectareas) + ((kg_acumulados / 25.0) * costo_saco)
         utilidad_neta = ingreso_bruto - costo_operativo_tot
 
         f1, f2, f3, f4 = st.columns(4)
-        f1.metric("FCA Real Actual", f"{fca_real}", delta="Óptimo (< 1.35)" if fca_real <= 1.35 else "Alto (Revisar ración)", delta_color="inverse")
+        f1.metric("FCA Real Actual", f"{fca_real}", delta="Óptimo (< 1.35)" if fca_real <= 1.35 else "Alto", delta_color="inverse")
         f2.metric("Venta Bruta Estimada", f"${ingreso_bruto:,.2f} USD")
         f3.metric("Costo Total Corrida", f"${costo_operativo_tot:,.2f} USD")
         f4.metric("Utilidad Neta Proyectada", f"${utilidad_neta:,.2f} USD", delta=f"${round(utilidad_neta / max(hectareas, 0.5), 0):,.0f} / ha")
@@ -316,8 +334,4 @@ with tab_hist:
                 cols_ver.append("riesgo_mortalidad_privado")
             st.dataframe(df[cols_ver], use_container_width=True, hide_index=True)
         else:
-            st.info("Aún no hay registros guardados. Ejecuta tu primer diagnóstico en la pestaña 1.")
-
-        else:
-            st.info("Aún no hay registros guardados. Ejecuta tu primer diagnóstico en la pestaña 1.")
 
