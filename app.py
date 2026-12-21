@@ -333,5 +333,6 @@ with tab_hist:
             if modo_admin:
                 cols_ver.append("riesgo_mortalidad_privado")
             st.dataframe(df[cols_ver], use_container_width=True, hide_index=True)
-        else:
+                    st.info("Aún no hay registros guardados. Ejecuta tu primer diagnóstico en la pestaña 1.")
+
 
