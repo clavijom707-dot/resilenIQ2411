@@ -91,7 +91,6 @@ if not st.session_state.iq_logged:
             else:
                 st.error("⚠️ Configura SUPABASE_URL y SUPABASE_KEY en Secrets.")
     st.stop()
-
 ZONAS_CAMARONERAS_EC = {
     "Durán / Taura (Guayas)": (-2.28, -79.75), "Naranjal / Balao (Guayas)": (-2.67, -79.62),
     "Puná / Golfo de Guayaquil": (-2.83, -80.02), "Machala / Santa Rosa (El Oro)": (-3.35, -79.96),
@@ -165,5 +164,151 @@ def motor_caja_negra_camaron(datos, clima, es_aguaje):
     return {"biomasa_lbs": round(biomasa_lbs, 0), "sacos_base": round(sacos_base, 1), "sacos_sugeridos": sacos_sugeridos, "sacos_ahorrados": sacos_ahorrados, "ox_madrugada": ox_madrugada_est, "semaforo": semaforo, "orden": orden, "riesgo_mort_privado": riesgo_mort}
 
 def generar_informe_gerencial_ia(finca, zona, piscina, datos, clima, lunar_txt, res):
+    fallback = f"*REPORTE resilenIQ2411 — {finca} ({piscina})*\nEstado: *{res['semaforo']}*\nOxigeno proy. 4:00 AM: *{res['ox_madrugada']} mg/L*\nRacion sugerida: *{res['sacos_sugeridos']} sacos* (Ahorro: {res['sacos_ahorrados']} sacos)\n{res['orden']}"
     if not client_ia:
-        return f"*REPORTE OPERATIVO resilenIQ2411*\nFinca: {finca} | {piscina}\nSemaforo: *{res['semaforo']}*\nOxigeno 4PM: {datos['oxigeno_tarde']} mg/L -> Proy. 4AM: *{res['ox_madrugada']} mg/L*\nRacion hoy: *{res['sacos_sugeridos']} sacos* (Ahorro: {res['sacos_ahorrados']} sacos)\n{res['orden']}"
+        return fallback
+    prompt = f"Redacta un informe ejecutivo breve (maximo 110 palabras) para el dueño/gerente de la camaronera '{finca}' ({zona}), {piscina}. Datos: Peso {datos['peso_g']}g, Oxigeno 4PM {datos['oxigeno_tarde']} mg/L, Temp {datos['temp_agua']}°C, Bandejas {datos['bandejas_pct']}%. Clima: Nubosidad {clima['nubosidad_tarde']}%, Lluvia nocturna {clima['prob_lluvia']}%, Marea: {lunar_txt}. Resultado: Semaforo {res['semaforo']}, Oxigeno proy. 4AM {res['ox_madrugada']} mg/L, Racion sugerida {res['sacos_sugeridos']} sacos (ahorro {res['sacos_ahorrados']} sacos). REGLA: No menciones porcentajes de mortalidad ni formulas internas. Usa formato limpio con negritas de WhatsApp (*texto*) y cierra con la orden operativa."
+    try:
+        r = client_ia.chat.completions.create(model="deepseek-chat", messages=[{"role": "system", "content": "Director tecnico acuicola en Ecuador. Reportes ejecutivos claros para WhatsApp."}, {"role": "user", "content": prompt}], temperature=0.3, timeout=25)
+        return next(iter(r.choices)).message.content.strip()
+    except Exception:
+        return fallback
+with st.sidebar:
+    st.markdown("### 🦐 resilenIQ2411")
+    st.write(f"🏢 **{st.session_state.iq_finca}**")
+    st.caption(f"Plan Activo: **{st.session_state.iq_plan}**")
+    zona_default = st.session_state.iq_zona if st.session_state.iq_zona in ZONAS_CAMARONERAS_EC else list(ZONAS_CAMARONERAS_EC.keys())[0]
+    zona_sel = st.selectbox("Ubicación / Zona:", list(ZONAS_CAMARONERAS_EC.keys()), index=list(ZONAS_CAMARONERAS_EC.keys()).index(zona_default))
+    lat, lon = ZONAS_CAMARONERAS_EC[zona_sel]
+    clima = obtener_clima_satelital(lat, lon)
+    lunar_txt, es_aguaje = fase_lunar_aguaje()
+
+    st.info(f"🛰️ **Clima Satelital ({zona_sel.split('(')[0].strip()}):**\n* Temp. Aire: **{clima['temp_aire']}°C**\n* Nubosidad Tarde: **{clima['nubosidad_tarde']}%**\n* Lluvia Nocturna: **{clima['prob_lluvia']}%**\n* Marea: **{lunar_txt}**")
+
+    if st.session_state.iq_cedula == CEDULA_ADMIN:
+        st.divider()
+        modo_admin = st.toggle("🔐 Auditoría Privada Mortalidad", value=True)
+        with st.expander("➕ Registrar Finca Cliente"):
+            with st.form("form_finca_nueva"):
+                f_ced = st.text_input("Cédula / RUC Titular")
+                f_nom = st.text_input("Nombre de la Camaronera")
+                f_zona = st.selectbox("Zona:", list(ZONAS_CAMARONERAS_EC.keys()))
+                f_plan = st.radio("Plan:", ["ESENCIAL", "PRO"])
+                f_pass = st.text_input("Contraseña inicial", type="password")
+                if st.form_submit_button("Crear Finca") and f_ced and f_nom and f_pass and supabase:
+                    supabase.table("iq2411_clientes").insert({
+                        "cedula": f_ced.strip(), "nombre_finca": f_nom.strip(), "zona": f_zona, "plan": f_plan,
+                        "password_hash": hashlib.sha256(f_pass.strip().encode()).hexdigest(),
+                        "fecha_vencimiento": (ahora_ec() + datetime.timedelta(days=30)).isoformat()
+                    }).execute()
+                    st.success("✅ Finca activada por 30 días.")
+    else:
+        modo_admin = False
+
+    if st.button("Cerrar Sesión"):
+        st.session_state.iq_logged = False
+        st.rerun()
+
+st.markdown('<p class="big-title">🦐 resilenIQ2411</p><p class="sub-title">Copiloto Predictivo de Oxígeno, Balanceado y Cosecha (100% IA)</p>', unsafe_allow_html=True)
+st.markdown(f"<div class='sello-tiempo'>🕒 Hora Ecuador: {ahora_ec().strftime('%d/%m/%Y - %H:%M')} | 📍 {st.session_state.iq_finca}</div>", unsafe_allow_html=True)
+
+tab_cliente, tab_pro, tab_hist = st.tabs(["🚦 Semáforo & Ración Diaria", "💰 Proyección Cosecha & Utilidad ($)", "📊 Bitácora Guardada"])
+
+with tab_cliente:
+    st.markdown("#### 📋 Lectura de Campo (4:00 p.m.) — Predicción Nocturna Automática")
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        piscina_id = st.text_input("Piscina:", value="Piscina 04")
+        hectareas = st.number_input("Hectáreas (ha):", min_value=0.5, value=8.5, step=0.5)
+    with c2:
+        densidad = st.number_input("Densidad (larvas/m²):", min_value=1, value=14, step=1)
+        peso_g = st.number_input("Peso Promedio (gramos):", min_value=0.5, value=11.5, step=0.5)
+    with c3:
+        oxigeno_tarde = st.number_input("Oxígeno 4:00 p.m. (mg/L):", min_value=1.0, max_value=12.0, value=5.4, step=0.1)
+        temp_agua = st.number_input("Temperatura Agua (°C):", min_value=20.0, max_value=36.0, value=29.2, step=0.2)
+    with c4:
+        bandejas_pct = st.number_input("Consumo Bandejas (%):", min_value=0, max_value=100, value=78, step=5)
+        aireadores_ha = st.number_input("Aireadores por ha:", min_value=0.0, max_value=12.0, value=2.0, step=0.5)
+
+    col_ex1, col_ex2 = st.columns(2)
+    with col_ex1: salinidad = st.number_input("Salinidad (ppt):", min_value=0.0, max_value=45.0, value=18.0, step=1.0)
+    with col_ex2: supervivencia = st.number_input("Supervivencia Estimada (%):", min_value=20.0, max_value=100.0, value=82.0, step=1.0)
+
+    if st.button("⚡ Ejecutar Diagnóstico, Guardar & Generar Informe IA", use_container_width=True):
+        datos_in = {"hectareas": hectareas, "densidad": densidad, "peso_g": peso_g, "supervivencia": supervivencia, "oxigeno_tarde": oxigeno_tarde, "temp_agua": temp_agua, "salinidad": salinidad, "bandejas_pct": bandejas_pct, "aireadores_ha": aireadores_ha}
+        res = motor_caja_negra_camaron(datos_in, clima, es_aguaje)
+        ahorro_usd = round(res["sacos_ahorrados"] * 34.5, 2)
+
+        if supabase:
+            try:
+                supabase.table("iq2411_bitacora").insert({
+                    "owner_cedula": st.session_state.iq_cedula, "nombre_finca": st.session_state.iq_finca,
+                    "piscina": piscina_id.strip(), "fecha_ec": ahora_ec().date().isoformat(),
+                    "peso_g": peso_g, "oxigeno_tarde": oxigeno_tarde, "oxigeno_madrugada_est": res["ox_madrugada"],
+                    "temp_agua": temp_agua, "bandejas_pct": bandejas_pct, "sacos_sugeridos": res["sacos_sugeridos"],
+                    "sacos_ahorrados": res["sacos_ahorrados"], "ahorro_usd": ahorro_usd,
+                    "semaforo": res["semaforo"], "orden_operativa": res["orden"], "riesgo_mortalidad_privado": res["riesgo_mort_privado"]
+                }).execute()
+            except Exception:
+                pass
+
+        color_hex = "#00ff87" if res["semaforo"] == "VERDE" else ("#ffd166" if res["semaforo"] == "AMARILLO" else "#ff4757")
+        icono_sem = "🟢" if res["semaforo"] == "VERDE" else ("🟡" if res["semaforo"] == "AMARILLO" else "🔴")
+        st.markdown(f"<div style='background-color:#162232; border:2px solid {color_hex}; border-radius:12px; padding:20px; margin-top:15px;'><h2 style='color:{color_hex}; margin-top:0;'>{icono_sem} SEMÁFORO {res['semaforo']} — {piscina_id}</h2><p style='font-size:1.15rem; font-weight:bold;'>{res['orden']}</p></div>", unsafe_allow_html=True)
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Oxígeno Proyectado 4:00 a.m.", f"{res['ox_madrugada']} mg/L", delta=f"{round(res['ox_madrugada'] - oxigeno_tarde, 2)} mg/L")
+        m2.metric("Ración Sugerida Hoy", f"{res['sacos_sugeridos']} sacos", delta=f"-{res['sacos_ahorrados']} sacos ahorro" if res["sacos_ahorrados"] > 0 else "Ración completa")
+        m3.metric("Biomasa Viva Estimada", f"{res['biomasa_lbs']:,.0f} lbs")
+        m4.metric("Ahorro Balanceado Hoy", f"${ahorro_usd} USD")
+
+        if modo_admin:
+            st.warning(f"🔐 **MOTOR PRIVADO ADMIN (Oculto al cliente):** Índice de Riesgo de Mortalidad a 48h = **{res['riesgo_mort_privado']}%** | Ración teórica sin ajuste = {res['sacos_base']} sacos.")
+
+        with st.spinner("🧠 Redactando informe ejecutivo técnico para gerencia..."):
+            informe_wa = generar_informe_gerencial_ia(st.session_state.iq_finca, zona_sel, piscina_id, datos_in, clima, lunar_txt, res)
+            st.markdown("#### 📲 Informe Ejecutivo Listo para Gerencia (WhatsApp)")
+            st.text_area("Vista previa del reporte:", value=informe_wa, height=170)
+            url_wa = "https://wa." + "me/?text=" + urllib.parse.quote(informe_wa)
+            st.link_button("📤 Enviar Informe Ejecutivo por WhatsApp al Dueño / Gerente", url_wa, use_container_width=True)
+
+with tab_pro:
+    if st.session_state.iq_plan != "PRO" and st.session_state.iq_cedula != CEDULA_ADMIN:
+        st.info("💎 Este módulo financiero está disponible en el **Plan Gerencial Pro**. Contáctanos para activar la proyección de cosecha y utilidad neta de tu finca.")
+    else:
+        st.markdown("#### 💰 Proyección Financiera de Cosecha & Rentabilidad")
+        p1, p2, p3 = st.columns(3)
+        with p1:
+            talla_obj = st.selectbox("Talla Objetivo de Cosecha:", list(PRECIOS_EMPACADORA_EC.keys()), index=2)
+            precio_lb = st.number_input("Precio Empacadora ($/lb):", min_value=0.50, value=PRECIOS_EMPACADORA_EC[talla_obj], step=0.05)
+        with p2:
+            sacos_acumulados = st.number_input("Sacos Consumidos Acumulados:", min_value=1.0, value=680.0, step=10.0)
+            costo_saco = st.number_input("Costo Promedio por Saco ($ USD):", min_value=15.0, value=34.50, step=0.5)
+        with p3:
+            otros_costos_ha = st.number_input("Larva, Bombeo y Nómina ($/ha):", min_value=500.0, value=2800.0, step=100.0)
+
+        biomasa_actual_lbs = (hectareas * 10000 * densidad * (supervivencia / 100.0) * peso_g / 1000.0) * 2.20462
+        fca_real = round((sacos_acumulados * 25.0) / max(biomasa_actual_lbs / 2.20462, 1.0), 2)
+        ingreso_bruto = biomasa_actual_lbs * precio_lb
+        costo_operativo_tot = (otros_costos_ha * hectareas) + (sacos_acumulados * costo_saco)
+        utilidad_neta = ingreso_bruto - costo_operativo_tot
+
+        f1, f2, f3, f4 = st.columns(4)
+        f1.metric("FCA Real Actual", f"{fca_real}", delta="Óptimo (< 1.35)" if fca_real <= 1.35 else "Alto (Revisar ración)", delta_color="inverse")
+        f2.metric("Venta Bruta Estimada", f"${ingreso_bruto:,.2f} USD")
+        f3.metric("Costo Total Corrida", f"${costo_operativo_tot:,.2f} USD")
+        f4.metric("Utilidad Neta Proyectada", f"${utilidad_neta:,.2f} USD", delta=f"${round(utilidad_neta / max(hectareas, 0.5), 0):,.0f} / ha")
+
+with tab_hist:
+    st.markdown("#### 📊 Historial de Operaciones & Ahorro Acumulado")
+    if supabase:
+        q = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=True).limit(50)
+        if st.session_state.iq_cedula != CEDULA_ADMIN:
+            q = q.eq("owner_cedula", st.session_state.iq_cedula)
+        regs = q.execute().data or list()
+        if regs:
+            df = pd.DataFrame(regs)
+            ahorro_tot = round(df["ahorro_usd"].sum(), 2)
+            st.success(f"💵 **Ahorro Total Acumulado en Balanceado:** **${ahorro_tot:,.2f} USD** en {len(df)} registros.")
+            cols_ver = ["fecha_ec", "nombre_finca", "piscina", "peso_g", "oxigeno_tarde", "oxigeno_madrugada_est", "sacos_sugeridos", "ahorro_usd", "semaforo"]
+            if modo_admin:
