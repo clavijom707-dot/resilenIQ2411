@@ -220,7 +220,7 @@ with st.sidebar:
                     }).execute()
                     st.success("✅ Finca activada por 30 días.")
        else:
-            modo_admin = False
+                modo_admin = False
 
     if st.button("Cerrar Sesión"):
         st.session_state.iq_logged = False
