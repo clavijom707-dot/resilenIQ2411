@@ -223,17 +223,7 @@ with st.sidebar:
        with tab_hist:
     st.markdown("#### 📊 Historial de Operaciones & Ahorro Acumulado")
     if supabase:
-        q = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=True).limit(50)
-        if st.session_state.iq_cedula != CEDULA_ADMIN:
-            q = q.eq("owner_cedula", st.session_state.iq_cedula)
-        regs = q.execute().data or list()
-        if regs:
-            df = pd.DataFrame(regs)
-            ahorro_tot = round(df["ahorro_usd"].sum(), 2)
-            st.success(f"💵 **Ahorro Total Acumulado en Balanceado:** **${ahorro_tot:,.2f} USD** en {len(df)} registros.")
-            cols_ver = ["fecha_ec", "nombre_finca", "piscina", "peso_g", "oxigeno_tarde", "oxigeno_madrugada_est", "sacos_sugeridos", "ahorro_usd", "semaforo"]
-            if modo_admin:
-                cols_ver.append("riesgo_mortalidad_privado")
-            st.dataframe(df[cols_ver], use_container_width=True, hide_index=True)
-        else:
+        regs = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=True).limit(50).execute().data
+        st.dataframe(regs if regs else [{"Aviso": "Aún no hay registros guardados."}], use_container_width=True, hide_index=True)
+
             st.info("Aún no hay registros guardados. Ejecuta tu primer diagnóstico en la pestaña 1.")
