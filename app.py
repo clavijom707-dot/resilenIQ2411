@@ -92,7 +92,8 @@ if not st.session_state.iq_logged:
                 st.error("⚠️ Configura SUPABASE_URL y SUPABASE_KEY en Secrets.")
     st.stop()
 ZONAS_CAMARONERAS_EC = {
-    "Durán / Taura (Guayas)": (-2.28, -79.75), "Naranjal / Balao (Guayas)": (-2.67, -79.62),
+    "La Libertad / Santa Elena / Chanduy": (-2.23, -80.91),
+    "Durán / Taura (Guayas)": (-2.28, -79.75), "Naranjal / Balao (Guayas)": (-2.67, -79.62),    
     "Puná / Golfo de Guayaquil": (-2.83, -80.02), "Machala / Santa Rosa (El Oro)": (-3.35, -79.96),
     "Bahía / San Vicente (Manabí)": (-0.60, -80.42), "Pedernales / Cojimíes (Manabí)": (0.07, -80.05),
     "San Lorenzo / Muisne (Esmeraldas)": (1.28, -78.83)
