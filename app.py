@@ -312,9 +312,12 @@ with tab_hist:
             ahorro_tot = round(df["ahorro_usd"].sum(), 2)
             st.success(f"💵 **Ahorro Total Acumulado en Balanceado:** **${ahorro_tot:,.2f} USD** en {len(df)} registros.")
             cols_ver = ["fecha_ec", "nombre_finca", "piscina", "peso_g", "oxigeno_tarde", "oxigeno_madrugada_est", "sacos_sugeridos", "ahorro_usd", "semaforo"]
-                      if modo_admin:
+            if modo_admin:
                 cols_ver.append("riesgo_mortalidad_privado")
             st.dataframe(df[cols_ver], use_container_width=True, hide_index=True)
+        else:
+            st.info("Aún no hay registros guardados. Ejecuta tu primer diagnóstico en la pestaña 1.")
+
         else:
             st.info("Aún no hay registros guardados. Ejecuta tu primer diagnóstico en la pestaña 1.")
 
