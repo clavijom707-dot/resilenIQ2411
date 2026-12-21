@@ -220,10 +220,4 @@ with st.sidebar:
                     }).execute()
                     st.success("✅ Finca activada por 30 días.")
     else:
-       with tab_hist:
-    st.markdown("#### 📊 Historial de Operaciones & Ahorro Acumulado")
-    if supabase:
-        regs = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=True).limit(50).execute().data
-        st.dataframe(regs if regs else [{"Aviso": "Aún no hay registros guardados."}], use_container_width=True, hide_index=True)
-
-            st.info("Aún no hay registros guardados. Ejecuta tu primer diagnóstico en la pestaña 1.")
+      with tab_hist: st.subheader("📊 Bitácora Guardada"); regs = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=True).limit(50).execute().data if supabase else []; st.dataframe(regs if regs else [{"Estado": "Aún no hay registros guardados."}], use_container_width=True, hide_index=True)
