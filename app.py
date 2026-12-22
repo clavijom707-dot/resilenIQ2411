@@ -369,7 +369,7 @@ with tab_cliente:
         ahorro_usd = round(res["sacos_ahorrados"] * 34.5, 2)
         if supabase:
             try:
-                supabase.table("iq2411_bitacora").insert({"owner_cedula": st.session_state.iq_cedula, "nombre_finca": st.session_state.iq_finca, "piscina": piscina_id.strip(), "fecha_ec": ahora_ec().date().isoformat(), "peso_g": peso_g, "oxigeno_tarde": oxigeno_tarde, "oxigeno_madrugada_est": res["ox_madrugada"], "temp_agua": temp_agua, "bandejas_pct": res["pct_consumo"], "sacos_sugeridos": res["sacos_sugeridos"], "sacos_ahorrados": res["sacos_ahorrados"], "ahorro_usd": ahorro_usd, "semaforo": res["semaforo"], "orden_operativa": res["orden"], "riesgo_mortalidad_privado": res["riesgo_mort_privado"]}).execute()
+                supabase.table("iq2411_bitacora").upsert({"owner_cedula": st.session_state.iq_cedula, "nombre_finca": st.session_state.iq_finca, "piscina": piscina_id.strip(), "fecha_ec": ahora_ec().date().isoformat(), "peso_g": peso_g, "oxigeno_tarde": oxigeno_tarde, "oxigeno_madrugada_est": res["ox_madrugada"], "temp_agua": temp_agua, "bandejas_pct": res["pct_consumo"], "sacos_sugeridos": res["sacos_sugeridos"], "sacos_ahorrados": res["sacos_ahorrados"], "ahorro_usd": ahorro_usd, "semaforo": res["semaforo"], "orden_operativa": res["orden"], "riesgo_mortalidad_privado": res["riesgo_mort_privado"]}, on_conflict="nombre_finca,piscina,fecha_ec").execute()
             except Exception:
                 pass
         color_hex = "#00ff87" if res["semaforo"] == "VERDE" else ("#ffd166" if res["semaforo"] == "AMARILLO" else "#ff4757")
@@ -391,7 +391,7 @@ with tab_cliente:
             st.link_button("💎 Enviar Reporte Financiero Pro Real por WhatsApp", wa_base + urllib.parse.quote(rep_pro_real.encode("utf-8")), use_container_width=True)
 with tab_masivo:
     st.markdown("#### 📂 Importar Excel / CSV Masivo & Diagnóstico Multi-Piscina IA")
-    st.caption("Guarda todas las piscinas en tu base de datos para entrenar tu IA y filtra exactamente cuáles incluir en el reporte ejecutivo.")
+    st.caption("Guarda todas las piscinas en tu base de datos sin duplicados del día y filtra cuáles incluir en el reporte ejecutivo.")
     archivo_lote = st.file_uploader("Selecciona el archivo Excel (.xlsx) o CSV (.csv):", type=["csv", "xlsx"])
     if archivo_lote:
         lote_procesado = procesar_archivo_masivo_camaronera(archivo_lote, st.session_state.iq_finca)
@@ -404,9 +404,9 @@ with tab_masivo:
             psc_elegidas = st.multiselect("🎯 Filtrar Piscinas para el Reporte Ejecutivo (WhatsApp):", options=todas_psc, default=default_5 if default_5 else todas_psc[:5])
             c_m1, c_m2 = st.columns(2)
             with c_m1:
-                if st.button("💾 Guardar TODAS las Piscinas en Base de Datos (ML)", use_container_width=True) and supabase:
+                if st.button("💾 Guardar / Actualizar TODAS en Base de Datos (ML)", use_container_width=True) and supabase:
                     for item in lote_procesado:
-                        supabase.table("iq2411_bitacora").insert({
+                        supabase.table("iq2411_bitacora").upsert({
                             "owner_cedula": st.session_state.iq_cedula, "nombre_finca": item["finca"],
                             "piscina": item["piscina"], "fecha_ec": ahora_ec().date().isoformat(),
                             "peso_g": item["peso_g"], "oxigeno_tarde": item["ox_4am_real"],
@@ -415,8 +415,8 @@ with tab_masivo:
                             "sacos_ahorrados": 0.0, "ahorro_usd": 0.0,
                             "semaforo": item["semaforo"], "orden_operativa": item["orden"],
                             "riesgo_mortalidad_privado": 15.0 if item["semaforo"] == "VERDE" else 40.0
-                        }).execute()
-                    st.success(f"✅ {len(df_lote)} piscinas guardadas en Supabase.")
+                        }, on_conflict="nombre_finca,piscina,fecha_ec").execute()
+                    st.success(f"✅ {len(df_lote)} piscinas actualizadas sin duplicados en Supabase.")
             with c_m2:
                 ejecutar_lote_ia = st.button("⚡ Ejecutar Diagnóstico IA de Piscinas Filtradas", use_container_width=True)
             if ejecutar_lote_ia and psc_elegidas:
