@@ -67,7 +67,7 @@ h1, h2, h3, p, span, label { color: #ffffff !important; }
 .stAlert > div { background-color: #0d262b !important; color: #ffffff !important; border: 1px solid #14b8a6 !important; }
 </style>""", unsafe_allow_html=True)
 
-for k, v in [("iq_logged", False), ("iq_cedula", None), ("iq_finca", "Finca Piloto Santa Elena - Lote A"), ("iq_zona", "La Libertad / Santa Elena / Chanduy"), ("iq_plan", "PRO"), ("ocr_piscina", "Piscina 01"), ("ocr_ha", 1.8), ("ocr_pob", 230000), ("ocr_peso", 6.77), ("ocr_tabla", 182.0), ("ocr_tolva", 0.0)]:
+for k, v in [("iq_logged", False), ("iq_cedula", None), ("iq_finca", "Camaronera Santa Elena - Unidad 01"), ("iq_zona", "La Libertad / Santa Elena / Chanduy"), ("iq_plan", "PRO"), ("ocr_piscina", "Piscina 01"), ("ocr_ha", 1.8), ("ocr_pob", 230000), ("ocr_peso", 6.77), ("ocr_tabla", 182.0), ("ocr_tolva", 0.0)]:
     if k not in st.session_state:
         st.session_state[k] = v
 
@@ -83,7 +83,7 @@ if not st.session_state.iq_logged:
             if c_clean == CEDULA_ADMIN and pass_in.strip():
                 st.session_state.iq_logged = True
                 st.session_state.iq_cedula = CEDULA_ADMIN
-                st.session_state.iq_finca = "Finca Piloto Santa Elena - Lote A"
+                st.session_state.iq_finca = "Camaronera Santa Elena - Unidad 01"
                 st.session_state.iq_plan = "PRO"
                 st.rerun()
             elif supabase:
@@ -136,12 +136,16 @@ def procesar_archivo_masivo_camaronera(archivo, nombre_lote_seguro):
         else:
             df_raw = pd.read_excel(archivo, header=None)
         resultados_lote = []
+        vistos = set()
         for _, row in df_raw.iterrows():
             uso = str(row[1]).strip().upper() if len(row) > 1 and pd.notna(row[1]) else ""
             estado = str(row[2]).strip().upper() if len(row) > 2 and pd.notna(row[2]) else ""
             if uso == "ENGORDE" and estado == "LLENO":
                 psc_num = str(row[3]).strip().replace(".0", "")
                 psc_nombre = f"Piscina {psc_num.zfill(2)}" if psc_num.isdigit() else f"Piscina {psc_num}"
+                if psc_nombre in vistos:
+                    continue
+                vistos.add(psc_nombre)
                 ha = float(row[4]) if pd.notna(row[4]) else 1.5
                 peso = float(row[5]) if pd.notna(row[5]) else 5.0
                 pob = int(float(row[6])) if pd.notna(row[6]) else 100000
@@ -183,7 +187,6 @@ def fase_lunar_aguaje():
     if dias < 3 or (13.5 <= dias <= 16.5) or dias > 27.5:
         return "🌕 AGUAJE ACTIVO (Muda masiva / Mayor sensibilidad)", True
     return "🌗 Quiebra / Marea Normal (Alimentación estable)", False
-
 def motor_caja_negra_camaron(datos, clima, es_aguaje):
     has, poblacion, peso_g = datos["hectareas"], datos["poblacion"], datos["peso_g"]
     ox_tarde, temp_agua = datos["oxigeno_tarde"], datos["temp_agua"]
@@ -239,18 +242,19 @@ def motor_caja_negra_camaron(datos, clima, es_aguaje):
     return {"biomasa_lbs": round(biomasa_lbs, 0), "biomasa_kg": round(biomasa_kg, 1), "pct_consumo": pct_consumo, "sacos_sugeridos": sacos_sugeridos, "sacos_ahorrados": sacos_ahorrados, "ox_madrugada": ox_madrugada_est, "semaforo": semaforo, "orden": orden, "riesgo_mort_privado": riesgo_mort}
 
 def generar_informe_gerencial_ia(finca, zona, piscina, datos, clima, lunar_txt, res):
-    fallback = f"*REPORTE OPERATIVO resilenIQ2411*\nFinca: {finca} | {piscina} ({datos['hectareas']} ha)\nBiomasa: *{res['biomasa_lbs']:,.0f} lbs* ({datos['poblacion']:,} animales a {datos['peso_g']}g)\nSemaforo: *{res['semaforo']}*\nOxigeno proy. 4AM: *{res['ox_madrugada']} mg/L*\nRacion sugerida: *{res['sacos_sugeridos']} sacos* (Ahorro: {res['sacos_ahorrados']} sacos)\n{res['orden']}"
+    fallback = f"*REPORTE OPERATIVO resilenIQ2411*\nUnidad: {finca} | {piscina} ({datos['hectareas']} ha)\nBiomasa: *{res['biomasa_lbs']:,.0f} lbs* ({datos['poblacion']:,} animales a {datos['peso_g']}g)\nSemaforo: *{res['semaforo']}*\nOxigeno proy. 4AM: *{res['ox_madrugada']} mg/L*\nRacion sugerida: *{res['sacos_sugeridos']} sacos* (Ahorro: {res['sacos_ahorrados']} sacos)\n{res['orden']}"
     if not client_ia:
         return fallback
-    prompt = f"Redacta un informe ejecutivo breve (maximo 110 palabras) para el dueño/gerente de la camaronera '{finca}' ({zona}), {piscina} ({datos['hectareas']} ha). Poblacion: {datos['poblacion']:,} animales, Peso: {datos['peso_g']}g, Biomasa: {res['biomasa_lbs']:,.0f} lbs. Alimento tabla: {datos['alim_tabla_kg']} kg, Consumo tolva: {datos['cons_tolva_kg']} kg. Oxigeno 4PM: {datos['oxigeno_tarde']} mg/L -> Proy. 4AM: {res['ox_madrugada']} mg/L. Clima: Nubosidad {clima['nubosidad_tarde']}%, Lluvia nocturna {clima['prob_lluvia']}%, Marea: {lunar_txt}. Semaforo: {res['semaforo']}. REGLA: No menciones porcentajes de mortalidad ni formulas internas. Usa formato sutil y atractivo de WhatsApp (*texto* y viñetas con emojis) y cierra con la orden operativa."
+    prompt = f"Redacta un informe ejecutivo breve (maximo 110 palabras) para la gerencia de '{finca}' ({zona}), {piscina} ({datos['hectareas']} ha). Poblacion: {datos['poblacion']:,} animales, Peso: {datos['peso_g']}g, Biomasa: {res['biomasa_lbs']:,.0f} lbs. Alimento tabla: {datos['alim_tabla_kg']} kg, Consumo tolva: {datos['cons_tolva_kg']} kg. Oxigeno 4PM: {datos['oxigeno_tarde']} mg/L -> Proy. 4AM: {res['ox_madrugada']} mg/L. Clima: Nubosidad {clima['nubosidad_tarde']}%, Lluvia nocturna {clima['prob_lluvia']}%, Marea: {lunar_txt}. Semaforo: {res['semaforo']}. REGLA: No menciones porcentajes de mortalidad ni formulas internas. Usa formato sutil y atractivo de WhatsApp (*texto* y viñetas con emojis) y cierra con la orden operativa."
     try:
         r = client_ia.chat.completions.create(model="deepseek-chat", messages=[{"role": "system", "content": "Director tecnico acuicola en Ecuador. Reportes ejecutivos sutiles y profesionales para WhatsApp."}, {"role": "user", "content": prompt}], temperature=0.3, timeout=25)
         return next(iter(r.choices)).message.content.strip()
     except Exception:
         return fallback
+
 with st.sidebar:
     st.markdown("### 🦐 resilenIQ2411")
-    finca_activa = st.text_input("Lote / Finca en Monitoreo:", value=st.session_state.iq_finca)
+    finca_activa = st.text_input("Unidad / Lote en Monitoreo:", value=st.session_state.iq_finca)
     st.session_state.iq_finca = finca_activa
     zona_default = st.session_state.iq_zona if st.session_state.iq_zona in ZONAS_CAMARONERAS_EC else list(ZONAS_CAMARONERAS_EC.keys())[0]
     zona_sel = st.selectbox("Ubicación / Zona:", list(ZONAS_CAMARONERAS_EC.keys()), index=list(ZONAS_CAMARONERAS_EC.keys()).index(zona_default))
@@ -277,12 +281,12 @@ with st.sidebar:
                         "password_hash": hashlib.sha256(f_pass.strip().encode()).hexdigest(),
                         "fecha_vencimiento": (ahora_ec() + datetime.timedelta(days=365)).isoformat()
                     }).execute()
-                    st.success("✅ Finca registrada sin vencimiento próximo.")
+                    st.success("✅ Unidad registrada correctamente.")
 
     st.divider()
     st.caption("💼 Propuestas Comerciales (1 Clic)")
-    msg_esencial = "🦐 *PLAN ESENCIAL — resilenIQ2411 ($85/mes | hasta 20 ha)*\nTu copiloto predictivo diario para evitar bajas de oxígeno y desperdicio de balanceado:\n\n• 🚦 *Semáforo Nocturno (🟢/🟡/🔴):* Proyectamos el oxígeno de las 4:00 a.m. cruzando tus datos de las 4:00 p.m. con clima satelital y aguaje.\n• ⚖️ *Ajuste Exacto de Tolvas/Sacos:* Te decimos cuánto recortar o mantener hoy (con ahorrar 3 sacos al mes, se paga solo).\n• 📲 *Reportes Ejecutivos:* Listos en 1 clic para gerencia.\n\n🎁 *Prueba 15 días GRATIS en 2 piscinas sin compromiso.*"
-    msg_pro = "💎 *PLAN GERENCIAL PRO — resilenIQ2411 ($160/mes | hasta 30 ha)*\nControl biológico y financiero total de tu finca en tiempo real:\n\n• ✅ *Todo el Plan Esencial:* Alerta temprana de hipoxia + ahorro diario de balanceado.\n• 💰 *Proyección de Cosecha ($ USD):* Calcula biomasa viva en libras y venta bruta según talla real de empacadora.\n• 📊 *Control de FCA y Utilidad Neta:* Mide tu conversión real y ganancia neta por hectárea antes de cosechar.\n\n🎁 *Inicia con 15 días de piloto sin costo en 2 piscinas.*"
+    msg_esencial = "🦐 *PLAN ESENCIAL — resilenIQ2411 ($85/mes | hasta 20 ha)*\nTu copiloto predictivo diario para evitar bajas de oxígeno y desperdicio de balanceado:\n\n• 🚦 *Semáforo Nocturno (🟢/🟡/🔴):* Proyectamos el oxígeno de las 4:00 a.m. cruzando tus datos de las 4:00 p.m. con clima satelital y aguaje.\n• ⚖️ *Ajuste Exacto de Tolvas/Sacos:* Te decimos cuánto recortar o mantener hoy (con ahorrar 3 sacos al mes, se paga solo).\n• 📲 *Reportes Ejecutivos:* Listos en 1 clic para gerencia.\n\n🎁 *Activación inmediata en 2 piscinas sin compromiso durante 15 días.*"
+    msg_pro = "💎 *PLAN GERENCIAL PRO — resilenIQ2411 ($160/mes | hasta 30 ha)*\nControl biológico y financiero total de tu finca en tiempo real:\n\n• ✅ *Todo el Plan Esencial:* Alerta temprana de hipoxia + ahorro diario de balanceado.\n• 💰 *Proyección de Cosecha ($ USD):* Calcula biomasa viva en libras y venta bruta según talla real de empacadora.\n• 📊 *Control de FCA y Utilidad Neta:* Mide tu conversión real y ganancia neta por hectárea antes de cosechar.\n\n🎁 *Inicia con 15 días de evaluación sin costo en 2 piscinas.*"
     wa_base = "https://api.whatsapp." + "com/send?text="
     st.link_button("📲 Enviar Plan Esencial (WhatsApp)", wa_base + urllib.parse.quote(msg_esencial.encode("utf-8")), use_container_width=True)
     st.link_button("💎 Enviar Plan Pro (WhatsApp)", wa_base + urllib.parse.quote(msg_pro.encode("utf-8")), use_container_width=True)
@@ -358,12 +362,11 @@ with tab_cliente:
             st.markdown("#### 📲 Reportes Listos para Gerencia (WhatsApp)")
             st.text_area("Vista previa:", value=informe_wa, height=160)
             st.link_button("📤 Enviar Informe Operativo por WhatsApp", wa_base + urllib.parse.quote(informe_wa.encode("utf-8")), use_container_width=True)
-            rep_pro_real = f"💎 *REPORTE FINANCIERO PRO — resilenIQ2411*\n🏢 *Finca:* {st.session_state.iq_finca} | {piscina_id} ({hectareas} ha)\n\n• 🦐 *Biomasa Viva:* {res['biomasa_lbs']:,.0f} lbs ({poblacion:,} animales a {peso_g} g)\n• 🚦 *Estado Operativo:* {res['semaforo']} (Oxígeno proy. 4AM: {res['ox_madrugada']} mg/L)\n• ⚖️ *Ración Ajustada Hoy:* {res['sacos_sugeridos']} sacos (Ahorro: ${ahorro_usd} USD)\n• 💰 *Valor Biológico Est. en Piscina:* *${round(res['biomasa_lbs'] * 1.85, 2):,.2f} USD* (ref. cola 61/70)"
+            rep_pro_real = f"💎 *REPORTE FINANCIERO PRO — resilenIQ2411*\n🏢 *Unidad:* {st.session_state.iq_finca} | {piscina_id} ({hectareas} ha)\n\n• 🦐 *Biomasa Viva:* {res['biomasa_lbs']:,.0f} lbs ({poblacion:,} animales a {peso_g} g)\n• 🚦 *Estado Operativo:* {res['semaforo']} (Oxígeno proy. 4AM: {res['ox_madrugada']} mg/L)\n• ⚖️ *Ración Ajustada Hoy:* {res['sacos_sugeridos']} sacos (Ahorro: ${ahorro_usd} USD)\n• 💰 *Valor Biológico Est. en Piscina:* *${round(res['biomasa_lbs'] * 1.85, 2):,.2f} USD* (ref. cola 61/70)"
             st.link_button("💎 Enviar Reporte Financiero Pro Real por WhatsApp", wa_base + urllib.parse.quote(rep_pro_real.encode("utf-8")), use_container_width=True)
-
 with tab_masivo:
-    st.markdown("#### 📂 Importar Archivo Excel / CSV de Toda la Finca (1 Clic)")
-    st.caption("Sube el archivo .CSV o .XLSX diario; el sistema anonimiza el nombre de la finca, separa cada piscina independiente y guarda todas las activas en Supabase.")
+    st.markdown("#### 📂 Importar Archivo Excel / CSV de Toda la Unidad (1 Clic)")
+    st.caption("Sube el archivo .CSV o .XLSX diario; el sistema protege la confidencialidad, separa cada piscina independiente y guarda todas las activas en Supabase.")
     archivo_lote = st.file_uploader("Selecciona el archivo Excel (.xlsx) o CSV (.csv):", type=["csv", "xlsx"])
     if archivo_lote:
         lote_procesado = procesar_archivo_masivo_camaronera(archivo_lote, st.session_state.iq_finca)
@@ -403,3 +406,42 @@ with tab_pro:
         kg_acumulados = st.number_input("Alimento Acumulado (kg):", min_value=1.0, value=1426.0, step=10.0)
         costo_saco = st.number_input("Costo por Saco ($ USD):", min_value=15.0, value=34.50, step=0.5)
     with p3:
+        otros_costos_ha = st.number_input("Larva, Bombeo y Nómina ($/ha):", min_value=500.0, value=2500.0, step=100.0)
+    biomasa_actual_lbs = ((poblacion * peso_g) / 1000.0) * 2.20462
+    fca_real = round(kg_acumulados / max(biomasa_actual_lbs / 2.20462, 1.0), 2)
+    ingreso_bruto = biomasa_actual_lbs * precio_lb
+    costo_operativo_tot = (otros_costos_ha * hectareas) + ((kg_acumulados / 25.0) * costo_saco)
+    utilidad_neta = ingreso_bruto - costo_operativo_tot
+    f1, f2, f3, f4 = st.columns(4)
+    f1.metric("FCA Real Actual", f"{fca_real}", delta="Óptimo (< 1.35)" if fca_real <= 1.35 else "Alto", delta_color="inverse")
+    f2.metric("Venta Bruta Estimada", f"${ingreso_bruto:,.2f} USD")
+    f3.metric("Costo Total Corrida", f"${costo_operativo_tot:,.2f} USD")
+    f4.metric("Utilidad Neta Proyectada", f"${utilidad_neta:,.2f} USD", delta=f"${round(utilidad_neta / max(hectareas, 0.5), 0):,.0f} / ha")
+
+with tab_hist:
+    st.markdown("#### 📈 Curva de Crecimiento, Fecha Estimada de Cosecha & Bitácora por Piscina")
+    regs = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=False).limit(500).execute().data if supabase else []
+    if regs:
+        df_all = pd.DataFrame(regs)
+        if not modo_admin and "riesgo_mortalidad_privado" in df_all.columns:
+            df_all = df_all.drop(columns=["riesgo_mortalidad_privado"])
+        piscinas_disp = sorted(df_all["piscina"].unique().tolist())
+        psc_sel = st.selectbox("🔍 Filtrar Ficha Independiente de Piscina:", ["TODAS LAS PISCINAS"] + piscinas_disp)
+        df_ver = df_all if psc_sel == "TODAS LAS PISCINAS" else df_all[df_all["piscina"] == psc_sel]
+
+        if psc_sel != "TODAS LAS PISCINAS" and not df_ver.empty:
+            peso_ult = float(df_ver.iloc[-1]["peso_g"])
+            talla_meta_g = st.slider("Meta de Peso para Cosecha (gramos):", min_value=10.0, max_value=30.0, value=18.0, step=1.0)
+            dias_faltantes = max(0, int(math.ceil((talla_meta_g - peso_ult) / 0.28)))
+            fecha_cosecha_est = ahora_ec().date() + datetime.timedelta(days=dias_faltantes)
+            k1, k2, k3 = st.columns(3)
+            k1.metric("Peso Actual Registrado", f"{peso_ult} g")
+            k2.metric("Días Estimados a Cosecha", f"{dias_faltantes} días", delta="Ritmo 1.96 g/semana")
+            k3.metric("Fecha Proyectada Cosecha", fecha_cosecha_est.strftime("%d/%m/%Y"))
+            if len(df_ver) > 1:
+                st.line_chart(df_ver.set_index("fecha_ec")[["peso_g", "oxigeno_madrugada_est"]])
+
+        st.download_button(f"📥 Descargar Excel de {psc_sel} (.CSV)", data=df_ver.to_csv(index=False).encode("utf-8-sig"), file_name=f"resilenIQ2411_{psc_sel.replace(' ', '_')}_{ahora_ec().date()}.csv", mime="text/csv", use_container_width=True)
+        st.dataframe(df_ver.iloc[::-1], use_container_width=True, hide_index=True)
+    else:
+        st.info("Aún no hay registros guardados. Importa tu archivo CSV/Excel en la pestaña 2 o guarda un diagnóstico en la pestaña 1.")
