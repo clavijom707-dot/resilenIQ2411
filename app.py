@@ -1,6 +1,8 @@
 import streamlit as st
-import requests, datetime, math, hashlib, urllib.parse, base64, json
+import requests, datetime, math, hashlib, urllib.parse, io, json
 import pandas as pd
+import pytesseract
+from PIL import Image
 from zoneinfo import ZoneInfo
 from supabase import create_client
 from openai import OpenAI
@@ -55,6 +57,8 @@ h1, h2, h3, p, span, label { color: #ffffff !important; }
 [data-testid="stLinkButton"] a { background-color: #2dd4bf !important; color: #041315 !important; font-weight: 900 !important; border-radius: 8px !important; border: none !important; text-decoration: none !important; }
 [data-testid="stLinkButton"] a p, [data-testid="stLinkButton"] a span { color: #041315 !important; font-weight: 900 !important; }
 [data-testid="stExpander"], [data-testid="stExpander"] summary { background-color: #0d262b !important; color: #2dd4bf !important; border: 1px solid #14b8a6 !important; border-radius: 8px !important; }
+[data-testid="stFileUploaderDropzone"] { background-color: #0d262b !important; color: #ffffff !important; border: 1px dashed #2dd4bf !important; border-radius: 10px !important; }
+[data-testid="stFileUploaderDropzone"] button { background-color: #14b8a6 !important; color: #041315 !important; font-weight: bold !important; border: none !important; }
 [data-testid="stMetricDelta"] > div { background-color: #0d262b !important; color: #2dd4bf !important; padding: 2px 8px; border-radius: 6px; }
 [data-testid="stSidebar"] { background-color: #0a1f24 !important; }
 .sello-tiempo { background-color: #14b8a6; color: #041315; font-weight: bold; padding: 6px 14px; border-radius: 8px; font-size: 0.9rem; display: inline-block; margin-bottom: 12px; }
@@ -111,18 +115,14 @@ PRECIOS_EMPACADORA_EC = {
     "18g (Cola 41/50)": 2.45, "22g (Cola 36/40)": 2.75, "26g (Cola 31/35)": 3.05
 }
 
-def extraer_datos_foto_ocr(imagen_bytes, mime_type):
-    gem_key = get_secret("GEMINI_API_KEY")
-    if not gem_key:
-        return None
+def extraer_datos_foto_ocr(imagen_bytes):
     try:
-        b64 = base64.b64encode(imagen_bytes).decode("utf-8")
-        g_host = "generativelanguage.google" + "apis.com"
-        url = f"https://{g_host}/v1beta/models/gemini-2.0-flash:generateContent?key={gem_key}"
-        prompt = 'Analiza esta tabla de produccion camaronera y extrae SOLO los valores de la ULTIMA fila (fecha mas reciente) en JSON puro sin markdown: {"piscina": "Piscina 01", "hectareas": 1.8, "poblacion": 230000, "peso_g": 6.77, "alim_tabla_kg": 182.0, "cons_tolva_kg": 0.0}'
-        payload = {"contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": mime_type, "data": b64}}]}]}
-        res = requests.post(url, json=payload, timeout=20).json()
-        txt = res["candidates"][0]["content"]["parts"][0]["text"].replace("```json", "").replace("```", "").strip()
+        texto_crudo = pytesseract.image_to_string(Image.open(io.BytesIO(imagen_bytes)))
+        if not texto_crudo.strip() or not client_ia:
+            return None
+        prompt = f'Del siguiente texto extraido de una hoja camaronera, devuelve SOLO un JSON valido sin markdown con los valores de la ULTIMA fila (fecha mas reciente): {{"piscina": "Piscina 01", "hectareas": 1.8, "poblacion": 230000, "peso_g": 6.77, "alim_tabla_kg": 182.0, "cons_tolva_kg": 0.0}}\nTexto:\n{texto_crudo}'
+        r = client_ia.chat.completions.create(model="deepseek-chat", messages=[{"role": "user", "content": prompt}], temperature=0.1, timeout=20)
+        txt = next(iter(r.choices)).message.content.replace("```json", "").replace("```", "").strip()
         return json.loads(txt)
     except Exception:
         return None
@@ -259,8 +259,8 @@ with tab_cliente:
             st.image(foto_hoja, caption="Hoja de producción cargada", width=340)
         with col_ocr:
             if st.button("🔍 Extraer Datos de la Foto con Visión IA"):
-                with st.spinner("Leyendo tabla con Visión IA..."):
-                    extraido = extraer_datos_foto_ocr(foto_hoja.getvalue(), foto_hoja.type)
+                with st.spinner("Leyendo tabla con OCR + DeepSeek IA..."):
+                    extraido = extraer_datos_foto_ocr(foto_hoja.getvalue())
                     if extraido:
                         st.session_state.ocr_piscina = str(extraido.get("piscina", "Piscina 01"))
                         st.session_state.ocr_ha = float(extraido.get("hectareas", 1.8))
@@ -271,7 +271,7 @@ with tab_cliente:
                         st.success("✅ Datos extraídos y cargados abajo.")
                         st.rerun()
                     else:
-                        st.info("ℹ️ Agrega GEMINI_API_KEY en Secrets para lectura automática, o verifica los datos abajo.")
+                        st.warning("⚠️ No se pudo leer texto claro en esa imagen; verifica o ajusta los datos manualmente abajo.")
 
     c1, c2, c3, c4 = st.columns(4)
     with c1:
