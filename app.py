@@ -42,7 +42,6 @@ def init_ia():
 
 supabase = init_db()
 client_ia = init_ia()
-
 st.markdown("""<style>
 #MainMenu, footer, [data-testid="stAppDeployButton"], [data-testid="stDecoration"], .stAppDeployButton, .viewerBadge_container__1QSob, [data-testid="manage-app-button"] { display: none !important; }
 header[data-testid="stHeader"] { background: transparent !important; display: flex !important; visibility: visible !important; }
@@ -52,7 +51,7 @@ html, body, [data-testid="stAppViewContainer"], .stApp { background-color: #0717
 h1, h2, h3, p, span, label { color: #ffffff !important; }
 .big-title { font-size: 3.1rem; font-weight: 900; color: #2dd4bf !important; text-align: center; margin-bottom: 0; }
 .sub-title { font-size: 1.1rem; color: #99f6e4 !important; text-align: center; margin-bottom: 20px; }
-.stTextInput input, .stTextArea textarea, .stNumberInput input, .stSelectbox div[data-baseweb="select"] { background-color: #0d262b !important; color: #ffffff !important; border: 1px solid #14b8a6 !important; border-radius: 8px !important; }
+.stTextInput input, .stTextArea textarea, .stNumberInput input, .stSelectbox div[data-baseweb="select"], [data-baseweb="tag"] { background-color: #0d262b !important; color: #ffffff !important; border: 1px solid #14b8a6 !important; border-radius: 8px !important; }
 .stButton > button, [data-testid="stDownloadButton"] button { background-color: #14b8a6 !important; color: #041315 !important; font-weight: 900 !important; border-radius: 8px !important; border: none !important; }
 [data-testid="stDownloadButton"] button p, [data-testid="stDownloadButton"] button span { color: #041315 !important; font-weight: 900 !important; }
 [data-testid="stLinkButton"] a { background-color: #2dd4bf !important; color: #041315 !important; font-weight: 900 !important; border-radius: 8px !important; border: none !important; text-decoration: none !important; }
@@ -299,84 +298,22 @@ st.markdown('<p class="big-title">🦐 resilenIQ2411</p><p class="sub-title">Cop
 st.markdown(f"<div class='sello-tiempo'>🕒 Hora Ecuador: {ahora_ec().strftime('%d/%m/%Y - %H:%M')} | 📍 {st.session_state.iq_finca}</div>", unsafe_allow_html=True)
 
 tab_cliente, tab_masivo, tab_pro, tab_hist = st.tabs(["🚦 Control Individual & Foto IA", "📂 Importar Excel / CSV Masivo", "💰 Proyección Cosecha & FCA", "📈 Curva Crecimiento & Bitácora"])
-with tab_cliente:
-    st.markdown("#### 📸 Subir Foto de Bitácora (Visión IA) o Ingresar Piscina Individual")
-    foto_hoja = st.file_uploader("Sube la foto de la hoja de producción:", type=["png", "jpg", "jpeg"])
-    if foto_hoja:
-        col_img, col_ocr = st.columns([1.2, 1])
-        with col_img:
-            st.image(foto_hoja, caption="Hoja de producción cargada", width=340)
-        with col_ocr:
-            if st.button("🔍 Extraer y Ordenar Datos de la Foto con IA"):
-                with st.spinner("Leyendo y ordenando datos con IA..."):
-                    extraido = extraer_datos_foto_ocr(foto_hoja.getvalue())
-                    if extraido:
-                        st.session_state.ocr_piscina = str(extraido.get("piscina", "Piscina 01"))
-                        st.session_state.ocr_ha = float(extraido.get("hectareas", 1.8))
-                        st.session_state.ocr_pob = int(extraido.get("poblacion", 230000))
-                        st.session_state.ocr_peso = float(extraido.get("peso_g", 6.77))
-                        st.session_state.ocr_tabla = float(extraido.get("alim_tabla_kg", 182.0))
-                        st.session_state.ocr_tolva = float(extraido.get("cons_tolva_kg", 0.0))
-                        st.success(f"✅ Datos ordenados para {st.session_state.ocr_piscina}.")
-                        st.rerun()
-                    else:
-                        st.warning("⚠️ No se pudo leer texto claro en esa imagen; ajusta manualmente abajo.")
-
-    c1, c2, c3, c4 = st.columns(4)
-    with c1:
-        piscina_id = st.selectbox("Seleccionar o Nombrar Piscina:", ["Piscina 01", "Piscina 02", "Piscina 03", "Piscina 05", "Piscina 06", "Piscina 07", "Piscina 08", "Piscina 12", "Piscina 13", "Piscina 14", "Piscina 15", "Piscina 16", "Piscina 18", "Piscina 19", "Piscina 20", "Piscina 22", "Piscina 23"], index=0)
-        hectareas = st.number_input("Hectáreas (ha):", min_value=0.1, value=st.session_state.ocr_ha, step=0.1)
-    with c2:
-        poblacion = st.number_input("Población Actual (animales):", min_value=1000, value=st.session_state.ocr_pob, step=5000)
-        peso_g = st.number_input("Peso Promedio (gramos):", min_value=0.1, value=st.session_state.ocr_peso, step=0.1)
-    with c3:
-        alim_tabla_kg = st.number_input("Alimento Tabla (kg/día):", min_value=0.0, value=st.session_state.ocr_tabla, step=5.0)
-        cons_tolva_kg = st.number_input("Consumo Tolva + Voleo (kg):", min_value=0.0, value=st.session_state.ocr_tolva, step=5.0)
-    with c4:
-        oxigeno_tarde = st.number_input("Oxígeno 4:00 p.m. (mg/L):", min_value=1.0, max_value=12.0, value=5.2, step=0.1)
-        temp_agua = st.number_input("Temperatura Agua (°C):", min_value=20.0, max_value=36.0, value=28.0, step=0.2)
-
-    aireadores_ha = st.slider("Aireadores por hectárea:", min_value=0.0, max_value=10.0, value=2.0, step=0.5)
-
-    if st.button("⚡ Ejecutar Diagnóstico, Guardar en Ficha de Piscina & Generar Reportes", use_container_width=True):
-        datos_in = {"hectareas": hectareas, "poblacion": poblacion, "peso_g": peso_g, "oxigeno_tarde": oxigeno_tarde, "temp_agua": temp_agua, "alim_tabla_kg": alim_tabla_kg, "cons_tolva_kg": cons_tolva_kg, "aireadores_ha": aireadores_ha}
-        res = motor_caja_negra_camaron(datos_in, clima, es_aguaje)
-        ahorro_usd = round(res["sacos_ahorrados"] * 34.5, 2)
-        if supabase:
-            try:
-                supabase.table("iq2411_bitacora").insert({"owner_cedula": st.session_state.iq_cedula, "nombre_finca": st.session_state.iq_finca, "piscina": piscina_id.strip(), "fecha_ec": ahora_ec().date().isoformat(), "peso_g": peso_g, "oxigeno_tarde": oxigeno_tarde, "oxigeno_madrugada_est": res["ox_madrugada"], "temp_agua": temp_agua, "bandejas_pct": res["pct_consumo"], "sacos_sugeridos": res["sacos_sugeridos"], "sacos_ahorrados": res["sacos_ahorrados"], "ahorro_usd": ahorro_usd, "semaforo": res["semaforo"], "orden_operativa": res["orden"], "riesgo_mortalidad_privado": res["riesgo_mort_privado"]}).execute()
-            except Exception:
-                pass
-        color_hex = "#00ff87" if res["semaforo"] == "VERDE" else ("#ffd166" if res["semaforo"] == "AMARILLO" else "#ff4757")
-        icono_sem = "🟢" if res["semaforo"] == "VERDE" else ("🟡" if res["semaforo"] == "AMARILLO" else "🔴")
-        st.markdown(f"<div style='background-color:#0d262b; border:2px solid {color_hex}; border-radius:12px; padding:20px; margin-top:15px;'><h2 style='color:{color_hex}; margin-top:0;'>{icono_sem} SEMÁFORO {res['semaforo']} — {piscina_id}</h2><p style='font-size:1.15rem; font-weight:bold;'>{res['orden']}</p></div>", unsafe_allow_html=True)
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Oxígeno Proyectado 4:00 a.m.", f"{res['ox_madrugada']} mg/L", delta=f"{round(res['ox_madrugada'] - oxigeno_tarde, 2)} mg/L")
-        m2.metric("Ración Sugerida Hoy", f"{res['sacos_sugeridos']} sacos", delta=f"-{res['sacos_ahorrados']} sacos ahorro" if res["sacos_ahorrados"] > 0 else "Ración completa")
-        m3.metric("Biomasa Viva Estimada", f"{res['biomasa_lbs']:,.0f} lbs")
-        m4.metric("Ahorro Balanceado Hoy", f"${ahorro_usd} USD")
-        if modo_admin:
-            st.warning(f"🔐 **MOTOR PRIVADO ADMIN:** Riesgo Mortalidad 48h = **{res['riesgo_mort_privado']}%** | Biomasa = {res['biomasa_kg']} kg.")
-        with st.spinner("🧠 Redactando informe ejecutivo técnico..."):
-            informe_wa = generar_informe_gerencial_ia(st.session_state.iq_finca, zona_sel, piscina_id, datos_in, clima, lunar_txt, res)
-            st.markdown("#### 📲 Reportes Listos para Gerencia (WhatsApp)")
-            st.text_area("Vista previa:", value=informe_wa, height=160)
-            st.link_button("📤 Enviar Informe Operativo por WhatsApp", wa_base + urllib.parse.quote(informe_wa.encode("utf-8")), use_container_width=True)
-            rep_pro_real = f"💎 *REPORTE FINANCIERO PRO — resilenIQ2411*\n🏢 *Unidad:* {st.session_state.iq_finca} | {piscina_id} ({hectareas} ha)\n\n• 🦐 *Biomasa Viva:* {res['biomasa_lbs']:,.0f} lbs ({poblacion:,} animales a {peso_g} g)\n• 🚦 *Estado Operativo:* {res['semaforo']} (Oxígeno proy. 4AM: {res['ox_madrugada']} mg/L)\n• ⚖️ *Ración Ajustada Hoy:* {res['sacos_sugeridos']} sacos (Ahorro: ${ahorro_usd} USD)\n• 💰 *Valor Biológico Est. en Piscina:* *${round(res['biomasa_lbs'] * 1.85, 2):,.2f} USD* (ref. cola 61/70)"
-            st.link_button("💎 Enviar Reporte Financiero Pro Real por WhatsApp", wa_base + urllib.parse.quote(rep_pro_real.encode("utf-8")), use_container_width=True)
 with tab_masivo:
-    st.markdown("#### 📂 Importar Archivo Excel / CSV de Toda la Unidad (1 Clic)")
-    st.caption("Sube el archivo .CSV o .XLSX diario; el sistema protege la confidencialidad, separa cada piscina independiente y guarda todas las activas en Supabase.")
+    st.markdown("#### 📂 Importar Excel / CSV Masivo & Diagnóstico Multi-Piscina IA")
+    st.caption("Guarda todas las piscinas en tu base de datos para entrenar tu IA y filtra exactamente cuáles incluir en el reporte ejecutivo.")
     archivo_lote = st.file_uploader("Selecciona el archivo Excel (.xlsx) o CSV (.csv):", type=["csv", "xlsx"])
     if archivo_lote:
         lote_procesado = procesar_archivo_masivo_camaronera(archivo_lote, st.session_state.iq_finca)
         if lote_procesado:
             df_lote = pd.DataFrame(lote_procesado)
-            st.success(f"✅ Se detectaron **{len(df_lote)} piscinas activas** en engorde | Biomasa Total: **{df_lote['biomasa_lbs'].sum():,.0f} lbs**.")
+            st.success(f"✅ Se detectaron **{len(df_lote)} piscinas activas** | Biomasa Total Finca: **{df_lote['biomasa_lbs'].sum():,.0f} lbs**.")
             st.dataframe(df_lote, use_container_width=True, hide_index=True)
+            todas_psc = df_lote["piscina"].tolist()
+            default_5 = [p for p in ["Piscina 01", "Piscina 02", "Piscina 03", "Piscina 19", "Piscina 20"] if p in todas_psc]
+            psc_elegidas = st.multiselect("🎯 Filtrar Piscinas para el Reporte Ejecutivo (WhatsApp):", options=todas_psc, default=default_5 if default_5 else todas_psc[:5])
             c_m1, c_m2 = st.columns(2)
             with c_m1:
-                if st.button("💾 Guardar Todas las Piscinas en Bitácora", use_container_width=True) and supabase:
+                if st.button("💾 Guardar TODAS las Piscinas en Base de Datos (ML)", use_container_width=True) and supabase:
                     for item in lote_procesado:
                         supabase.table("iq2411_bitacora").insert({
                             "owner_cedula": st.session_state.iq_cedula, "nombre_finca": item["finca"],
@@ -388,13 +325,28 @@ with tab_masivo:
                             "semaforo": item["semaforo"], "orden_operativa": item["orden"],
                             "riesgo_mortalidad_privado": 15.0 if item["semaforo"] == "VERDE" else 40.0
                         }).execute()
-                    st.success("✅ Todas las piscinas fueron guardadas en sus fichas independientes.")
+                    st.success(f"✅ {len(df_lote)} piscinas guardadas en Supabase.")
             with c_m2:
-                lineas_wa = [f"• {('🟢' if r['semaforo']=='VERDE' else ('🟡' if r['semaforo']=='AMARILLO' else '🔴'))} *{r['piscina']} ({r['hectareas']} ha | {r['peso_g']}g):* {r['biomasa_lbs']:,.0f} lbs | O2 4AM: *{r['ox_4am_real']} mg/L*" for r in lote_procesado[:10]]
-                resumen_lote_wa = f"🦐 *SEGUIMIENTO MULTI-PISCINA — resilenIQ2411*\n🏢 *Unidad:* {st.session_state.iq_finca}\n\n" + "\n".join(lineas_wa) + f"\n\n📊 *Biomasa Total Monitoreada:* *{df_lote['biomasa_lbs'].sum():,.0f} lbs*"
-                st.link_button("📤 Enviar Resumen Multi-Piscina por WhatsApp", wa_base + urllib.parse.quote(resumen_lote_wa.encode("utf-8")), use_container_width=True)
+                ejecutar_lote_ia = st.button("⚡ Ejecutar Diagnóstico IA de Piscinas Filtradas", use_container_width=True)
+            if ejecutar_lote_ia and psc_elegidas:
+                df_filt = df_lote[df_lote["piscina"].isin(psc_elegidas)]
+                with st.spinner("🧠 Analizando piscinas filtradas + clima satelital + aguaje..."):
+                    resumen_datos = "\n".join([f"- {r['piscina']} ({r['hectareas']} ha): Peso {r['peso_g']}g, Pob {r['poblacion']:,}, Biomasa {r['biomasa_lbs']:,.0f} lbs, O2 4AM {r['ox_4am_real']} mg/L, Semaforo {r['semaforo']}, Racion {r['sacos_est']} sacos." for _, r in df_filt.iterrows()])
+                    prompt_lote = f"Redacta un informe ejecutivo tecnico y ordenado para WhatsApp sobre estas {len(df_filt)} piscinas de '{st.session_state.iq_finca}' ({zona_sel}):\n{resumen_datos}\nClima satelital actual: Temp {clima['temp_aire']}°C, Nubosidad {clima['nubosidad_tarde']}%, Lluvia nocturna {clima['prob_lluvia']}%, Marea: {lunar_txt}.\nREGLAS: Usa formato limpio de WhatsApp (*negritas* y emojis 🟢/🟡/🔴 por piscina), destaca la biomasa consolidada ({df_filt['biomasa_lbs'].sum():,.0f} lbs) y cierra con recomendaciones operativas concretas para esta noche. No menciones porcentajes de mortalidad ni nombres confidenciales."
+                    try:
+                        if client_ia:
+                            r_ia = client_ia.chat.completions.create(model="deepseek-chat", messages=[{"role": "system", "content": "Director tecnico acuicola en Ecuador. Reportes ejecutivos sutiles y ordenados para WhatsApp."}, {"role": "user", "content": prompt_lote}], temperature=0.3, timeout=25)
+                            rep_lote_wa = next(iter(r_ia.choices)).message.content.strip()
+                        else:
+                            raise Exception("Sin IA")
+                    except Exception:
+                        lineas_fb = [f"• {('🟢' if r['semaforo']=='VERDE' else ('🟡' if r['semaforo']=='AMARILLO' else '🔴'))} *{r['piscina']} ({r['hectareas']} ha | {r['peso_g']}g):* {r['biomasa_lbs']:,.0f} lbs | O2 4AM: *{r['ox_4am_real']} mg/L* | Racion: {r['sacos_est']} sacos" for _, r in df_filt.iterrows()]
+                        rep_lote_wa = f"🦐 *DIAGNÓSTICO MULTI-PISCINA — resilenIQ2411*\n🏢 *Unidad:* {st.session_state.iq_finca}\n\n" + "\n".join(lineas_fb) + f"\n\n📊 *Biomasa Consolidada ({len(df_filt)} piscinas):* *{df_filt['biomasa_lbs'].sum():,.0f} lbs*"
+                    st.markdown("#### 📲 Informe Ejecutivo IA Listo para Enviar")
+                    st.text_area("Vista previa del diagnóstico:", value=rep_lote_wa, height=220)
+                    st.link_button("📤 Enviar Diagnóstico Filtrado por WhatsApp", wa_base + urllib.parse.quote(rep_lote_wa.encode("utf-8")), use_container_width=True)
         else:
-            st.warning("⚠️ No se encontraron filas activas en formato estándar. Verifica que el archivo tenga las columnas de producción.")
+            st.warning("⚠️ No se encontraron filas activas en formato estándar.")
 
 with tab_pro:
     st.markdown("#### 💰 Proyección Financiera de Cosecha & FCA Real")
@@ -428,7 +380,6 @@ with tab_hist:
         piscinas_disp = sorted(df_all["piscina"].unique().tolist())
         psc_sel = st.selectbox("🔍 Filtrar Ficha Independiente de Piscina:", ["TODAS LAS PISCINAS"] + piscinas_disp)
         df_ver = df_all if psc_sel == "TODAS LAS PISCINAS" else df_all[df_all["piscina"] == psc_sel]
-
         if psc_sel != "TODAS LAS PISCINAS" and not df_ver.empty:
             peso_ult = float(df_ver.iloc[-1]["peso_g"])
             talla_meta_g = st.slider("Meta de Peso para Cosecha (gramos):", min_value=10.0, max_value=30.0, value=18.0, step=1.0)
@@ -440,7 +391,6 @@ with tab_hist:
             k3.metric("Fecha Proyectada Cosecha", fecha_cosecha_est.strftime("%d/%m/%Y"))
             if len(df_ver) > 1:
                 st.line_chart(df_ver.set_index("fecha_ec")[["peso_g", "oxigeno_madrugada_est"]])
-
         st.download_button(f"📥 Descargar Excel de {psc_sel} (.CSV)", data=df_ver.to_csv(index=False).encode("utf-8-sig"), file_name=f"resilenIQ2411_{psc_sel.replace(' ', '_')}_{ahora_ec().date()}.csv", mime="text/csv", use_container_width=True)
         st.dataframe(df_ver.iloc[::-1], use_container_width=True, hide_index=True)
     else:
