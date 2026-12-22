@@ -116,6 +116,16 @@ PRECIOS_EMPACADORA_EC = {
     "18g (Cola 41/50)": 2.45, "22g (Cola 36/40)": 2.75, "26g (Cola 31/35)": 3.05
 }
 
+FICHA_BASE_PISCINAS = {
+    "Piscina 01": (1.80, 230000), "Piscina 02": (1.55, 220000), "Piscina 03": (2.50, 155000),
+    "Piscina 05": (2.05, 121000), "Piscina 06": (2.05, 115000), "Piscina 07": (2.50, 118000),
+    "Piscina 08": (1.95, 118000), "Piscina 09": (1.95, 84000),  "Piscina 10": (2.45, 95000),
+    "Piscina 11": (1.95, 155000), "Piscina 12": (1.95, 150000), "Piscina 13": (2.30, 95000),
+    "Piscina 14": (2.30, 62000),  "Piscina 15": (2.80, 100000), "Piscina 16": (2.30, 150000),
+    "Piscina 18": (2.35, 150000), "Piscina 19": (2.35, 170000), "Piscina 20": (2.35, 170000),
+    "Piscina 22": (2.80, 85000),  "Piscina 23": (1.95, 83000)
+}
+
 def extraer_datos_foto_ocr(imagen_bytes):
     try:
         texto_crudo = pytesseract.image_to_string(Image.open(io.BytesIO(imagen_bytes)))
@@ -321,19 +331,35 @@ with tab_cliente:
                     else:
                         st.warning("⚠️ No se pudo leer texto claro en esa imagen; ajusta manualmente abajo.")
 
+    lista_piscinas = list(FICHA_BASE_PISCINAS.keys())
+    idx_psc = lista_piscinas.index(st.session_state.ocr_piscina) if st.session_state.ocr_piscina in lista_piscinas else 0
+    piscina_id = st.selectbox("Seleccionar Piscina (Carga automática de parámetros):", lista_piscinas, index=idx_psc)
+
+    ha_def, pob_def = FICHA_BASE_PISCINAS.get(piscina_id, (1.80, 230000))
+    peso_def, ox_def, tab_def = 6.77, 5.2, 182.0
+    if supabase:
+        try:
+            ult = supabase.table("iq2411_bitacora").select("*").eq("piscina", piscina_id).order("created_at", desc=True).limit(1).execute().data
+            if ult:
+                u = ult[0]
+                peso_def = float(u.get("peso_g") or peso_def)
+                ox_def = float(u.get("oxigeno_tarde") or ox_def)
+                tab_def = round(float(u.get("sacos_sugeridos") or 7.2) * 25.0, 1)
+        except Exception:
+            pass
+
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        piscina_id = st.selectbox("Seleccionar o Nombrar Piscina:", ["Piscina 01", "Piscina 02", "Piscina 03", "Piscina 05", "Piscina 06", "Piscina 07", "Piscina 08", "Piscina 09", "Piscina 10", "Piscina 11", "Piscina 12", "Piscina 13", "Piscina 14", "Piscina 15", "Piscina 16", "Piscina 18", "Piscina 19", "Piscina 20", "Piscina 22", "Piscina 23"], index=0)
-        hectareas = st.number_input("Hectáreas (ha):", min_value=0.1, value=st.session_state.ocr_ha, step=0.1)
+        hectareas = st.number_input("Hectáreas (ha):", min_value=0.1, value=float(ha_def), step=0.1, key=f"ha_{piscina_id}")
     with c2:
-        poblacion = st.number_input("Población Actual (animales):", min_value=1000, value=st.session_state.ocr_pob, step=5000)
-        peso_g = st.number_input("Peso Promedio (gramos):", min_value=0.1, value=st.session_state.ocr_peso, step=0.1)
+        poblacion = st.number_input("Población Actual (animales):", min_value=1000, value=int(pob_def), step=5000, key=f"pob_{piscina_id}")
     with c3:
-        alim_tabla_kg = st.number_input("Alimento Tabla (kg/día):", min_value=0.0, value=st.session_state.ocr_tabla, step=5.0)
-        cons_tolva_kg = st.number_input("Consumo Tolva + Voleo (kg):", min_value=0.0, value=st.session_state.ocr_tolva, step=5.0)
+        peso_g = st.number_input("Peso Promedio (gramos):", min_value=0.1, value=float(peso_def), step=0.1, key=f"peso_{piscina_id}")
+        alim_tabla_kg = st.number_input("Alimento Tabla (kg/día):", min_value=0.0, value=float(tab_def), step=5.0, key=f"tab_{piscina_id}")
     with c4:
-        oxigeno_tarde = st.number_input("Oxígeno 4:00 p.m. (mg/L):", min_value=1.0, max_value=12.0, value=5.2, step=0.1)
-        temp_agua = st.number_input("Temperatura Agua (°C):", min_value=20.0, max_value=36.0, value=28.0, step=0.2)
+        cons_tolva_kg = st.number_input("Consumo Tolva + Voleo (kg):", min_value=0.0, value=0.0, step=5.0, key=f"tol_{piscina_id}")
+        oxigeno_tarde = st.number_input("Oxígeno / Lectura (mg/L):", min_value=1.0, max_value=12.0, value=float(ox_def), step=0.1, key=f"ox_{piscina_id}")
+    temp_agua = st.number_input("Temperatura Agua (°C):", min_value=20.0, max_value=36.0, value=28.0, step=0.2, key=f"tmp_{piscina_id}")
 
     aireadores_ha = st.slider("Aireadores por hectárea:", min_value=0.0, max_value=10.0, value=2.0, step=0.5)
 
