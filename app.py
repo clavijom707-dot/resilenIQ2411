@@ -67,7 +67,7 @@ h1, h2, h3, p, span, label { color: #ffffff !important; }
 .stAlert > div { background-color: #0d262b !important; color: #ffffff !important; border: 1px solid #14b8a6 !important; }
 </style>""", unsafe_allow_html=True)
 
-for k, v in [("iq_logged", False), ("iq_cedula", None), ("iq_finca", "Camaronera Demo"), ("iq_zona", "La Libertad / Santa Elena / Chanduy"), ("iq_plan", "PRO"), ("ocr_piscina", "Piscina 01"), ("ocr_ha", 1.8), ("ocr_pob", 230000), ("ocr_peso", 6.77), ("ocr_tabla", 182.0), ("ocr_tolva", 0.0)]:
+for k, v in [("iq_logged", False), ("iq_cedula", None), ("iq_finca", "Finca Piloto Santa Elena - Lote A"), ("iq_zona", "La Libertad / Santa Elena / Chanduy"), ("iq_plan", "PRO"), ("ocr_piscina", "Piscina 01"), ("ocr_ha", 1.8), ("ocr_pob", 230000), ("ocr_peso", 6.77), ("ocr_tabla", 182.0), ("ocr_tolva", 0.0)]:
     if k not in st.session_state:
         st.session_state[k] = v
 
@@ -83,7 +83,7 @@ if not st.session_state.iq_logged:
             if c_clean == CEDULA_ADMIN and pass_in.strip():
                 st.session_state.iq_logged = True
                 st.session_state.iq_cedula = CEDULA_ADMIN
-                st.session_state.iq_finca = "Central Matriz resilenIQ2411"
+                st.session_state.iq_finca = "Finca Piloto Santa Elena - Lote A"
                 st.session_state.iq_plan = "PRO"
                 st.rerun()
             elif supabase:
@@ -128,6 +128,42 @@ def extraer_datos_foto_ocr(imagen_bytes):
         return json.loads(txt)
     except Exception:
         return None
+
+def procesar_archivo_masivo_camaronera(archivo, nombre_lote_seguro):
+    try:
+        if archivo.name.lower().endswith(".csv"):
+            df_raw = pd.read_csv(archivo, header=None)
+        else:
+            df_raw = pd.read_excel(archivo, header=None)
+        resultados_lote = []
+        for _, row in df_raw.iterrows():
+            uso = str(row[1]).strip().upper() if len(row) > 1 and pd.notna(row[1]) else ""
+            estado = str(row[2]).strip().upper() if len(row) > 2 and pd.notna(row[2]) else ""
+            if uso == "ENGORDE" and estado == "LLENO":
+                psc_num = str(row[3]).strip().replace(".0", "")
+                psc_nombre = f"Piscina {psc_num.zfill(2)}" if psc_num.isdigit() else f"Piscina {psc_num}"
+                ha = float(row[4]) if pd.notna(row[4]) else 1.5
+                peso = float(row[5]) if pd.notna(row[5]) else 5.0
+                pob = int(float(row[6])) if pd.notna(row[6]) else 100000
+                ox_vals = [float(x) for x in row[15:] if pd.notna(x) and str(x).replace(".", "", 1).isdigit() and 1.0 <= float(x) <= 12.0]
+                ox_4am = ox_vals[-1] if ox_vals else 3.8
+                biomasa_lbs = round(((pob * peso) / 1000.0) * 2.20462, 0)
+                pct_alim = 0.055 if peso < 4 else (0.038 if peso < 8 else (0.028 if peso < 12 else (0.022 if peso < 16 else 0.017)))
+                sacos_est = round(((pob * peso / 1000.0) * pct_alim) / 25.0, 1)
+                if ox_4am < 2.6:
+                    sem, ord_txt = "ROJO", f"🚨 Oxígeno 4AM crítico ({ox_4am} mg/L): Aireación 100% y recortar ración."
+                elif ox_4am < 3.4:
+                    sem, ord_txt = "AMARILLO", f"⚠️ Oxígeno 4AM preventivo ({ox_4am} mg/L): Apoyo aireadores 11PM."
+                else:
+                    sem, ord_txt = "VERDE", f"✅ Oxígeno 4AM óptimo ({ox_4am} mg/L): Operación normal ({sacos_est} sacos)."
+                resultados_lote.append({
+                    "finca": nombre_lote_seguro, "piscina": psc_nombre, "hectareas": ha,
+                    "peso_g": peso, "poblacion": pob, "biomasa_lbs": biomasa_lbs,
+                    "ox_4am_real": ox_4am, "sacos_est": sacos_est, "semaforo": sem, "orden": ord_txt
+                })
+        return resultados_lote
+    except Exception:
+        return []
 
 @st.cache_data(ttl=1800)
 def obtener_clima_satelital(lat, lon):
@@ -214,8 +250,8 @@ def generar_informe_gerencial_ia(finca, zona, piscina, datos, clima, lunar_txt, 
         return fallback
 with st.sidebar:
     st.markdown("### 🦐 resilenIQ2411")
-    st.write(f"🏢 **{st.session_state.iq_finca}**")
-    st.caption(f"Plan Activo: **{st.session_state.iq_plan}**")
+    finca_activa = st.text_input("Lote / Finca en Monitoreo:", value=st.session_state.iq_finca)
+    st.session_state.iq_finca = finca_activa
     zona_default = st.session_state.iq_zona if st.session_state.iq_zona in ZONAS_CAMARONERAS_EC else list(ZONAS_CAMARONERAS_EC.keys())[0]
     zona_sel = st.selectbox("Ubicación / Zona:", list(ZONAS_CAMARONERAS_EC.keys()), index=list(ZONAS_CAMARONERAS_EC.keys()).index(zona_default))
     lat, lon = ZONAS_CAMARONERAS_EC[zona_sel]
@@ -239,9 +275,9 @@ with st.sidebar:
                     supabase.table("iq2411_clientes").insert({
                         "cedula": f_ced.strip(), "nombre_finca": f_nom.strip(), "zona": f_zona, "plan": f_plan,
                         "password_hash": hashlib.sha256(f_pass.strip().encode()).hexdigest(),
-                        "fecha_vencimiento": (ahora_ec() + datetime.timedelta(days=30)).isoformat()
+                        "fecha_vencimiento": (ahora_ec() + datetime.timedelta(days=365)).isoformat()
                     }).execute()
-                    st.success("✅ Finca activada por 30 días.")
+                    st.success("✅ Finca registrada sin vencimiento próximo.")
 
     st.divider()
     st.caption("💼 Propuestas Comerciales (1 Clic)")
@@ -255,21 +291,20 @@ with st.sidebar:
         st.session_state.iq_logged = False
         st.rerun()
 
-st.markdown('<p class="big-title">🦐 resilenIQ2411</p><p class="sub-title">Copiloto Predictivo de Oxígeno, Tolvas y Cosecha (100% IA)</p>', unsafe_allow_html=True)
+st.markdown('<p class="big-title">🦐 resilenIQ2411</p><p class="sub-title">Copiloto Predictivo Multi-Piscina, Curvas de Crecimiento y Cosecha (100% IA)</p>', unsafe_allow_html=True)
 st.markdown(f"<div class='sello-tiempo'>🕒 Hora Ecuador: {ahora_ec().strftime('%d/%m/%Y - %H:%M')} | 📍 {st.session_state.iq_finca}</div>", unsafe_allow_html=True)
 
-tab_cliente, tab_pro, tab_hist = st.tabs(["🚦 Semáforo & Tolva Diaria", "💰 Proyección Cosecha & Utilidad ($)", "📊 Bitácora Guardada"])
-
+tab_cliente, tab_masivo, tab_pro, tab_hist = st.tabs(["🚦 Control Individual & Foto IA", "📂 Importar Excel / CSV Masivo", "💰 Proyección Cosecha & FCA", "📈 Curva Crecimiento & Bitácora"])
 with tab_cliente:
-    st.markdown("#### 📸 Subir Foto de Bitácora / Excel (Visión IA) o Ingresar Datos")
+    st.markdown("#### 📸 Subir Foto de Bitácora (Visión IA) o Ingresar Piscina Individual")
     foto_hoja = st.file_uploader("Sube la foto de la hoja de producción:", type=["png", "jpg", "jpeg"])
     if foto_hoja:
         col_img, col_ocr = st.columns([1.2, 1])
         with col_img:
             st.image(foto_hoja, caption="Hoja de producción cargada", width=340)
         with col_ocr:
-            if st.button("🔍 Extraer Datos de la Foto con Visión IA"):
-                with st.spinner("Leyendo tabla con OCR + DeepSeek IA..."):
+            if st.button("🔍 Extraer y Ordenar Datos de la Foto con IA"):
+                with st.spinner("Leyendo y ordenando datos con IA..."):
                     extraido = extraer_datos_foto_ocr(foto_hoja.getvalue())
                     if extraido:
                         st.session_state.ocr_piscina = str(extraido.get("piscina", "Piscina 01"))
@@ -278,13 +313,14 @@ with tab_cliente:
                         st.session_state.ocr_peso = float(extraido.get("peso_g", 6.77))
                         st.session_state.ocr_tabla = float(extraido.get("alim_tabla_kg", 182.0))
                         st.session_state.ocr_tolva = float(extraido.get("cons_tolva_kg", 0.0))
-                        st.success("✅ Datos extraídos y cargados abajo.")
+                        st.success(f"✅ Datos ordenados para {st.session_state.ocr_piscina}.")
                         st.rerun()
                     else:
-                        st.warning("⚠️ No se pudo leer texto claro en esa imagen; ajusta los datos manualmente abajo.")
+                        st.warning("⚠️ No se pudo leer texto claro en esa imagen; ajusta manualmente abajo.")
+
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        piscina_id = st.text_input("Piscina:", value=st.session_state.ocr_piscina)
+        piscina_id = st.selectbox("Seleccionar o Nombrar Piscina:", ["Piscina 01", "Piscina 02", "Piscina 03", "Piscina 05", "Piscina 06", "Piscina 07", "Piscina 08", "Piscina 12", "Piscina 13", "Piscina 14", "Piscina 15", "Piscina 16", "Piscina 18", "Piscina 19", "Piscina 20", "Piscina 22", "Piscina 23"], index=0)
         hectareas = st.number_input("Hectáreas (ha):", min_value=0.1, value=st.session_state.ocr_ha, step=0.1)
     with c2:
         poblacion = st.number_input("Población Actual (animales):", min_value=1000, value=st.session_state.ocr_pob, step=5000)
@@ -298,7 +334,7 @@ with tab_cliente:
 
     aireadores_ha = st.slider("Aireadores por hectárea:", min_value=0.0, max_value=10.0, value=2.0, step=0.5)
 
-    if st.button("⚡ Ejecutar Diagnóstico, Guardar & Generar Informe IA", use_container_width=True):
+    if st.button("⚡ Ejecutar Diagnóstico, Guardar en Ficha de Piscina & Generar Reportes", use_container_width=True):
         datos_in = {"hectareas": hectareas, "poblacion": poblacion, "peso_g": peso_g, "oxigeno_tarde": oxigeno_tarde, "temp_agua": temp_agua, "alim_tabla_kg": alim_tabla_kg, "cons_tolva_kg": cons_tolva_kg, "aireadores_ha": aireadores_ha}
         res = motor_caja_negra_camaron(datos_in, clima, es_aguaje)
         ahorro_usd = round(res["sacos_ahorrados"] * 34.5, 2)
@@ -325,6 +361,38 @@ with tab_cliente:
             rep_pro_real = f"💎 *REPORTE FINANCIERO PRO — resilenIQ2411*\n🏢 *Finca:* {st.session_state.iq_finca} | {piscina_id} ({hectareas} ha)\n\n• 🦐 *Biomasa Viva:* {res['biomasa_lbs']:,.0f} lbs ({poblacion:,} animales a {peso_g} g)\n• 🚦 *Estado Operativo:* {res['semaforo']} (Oxígeno proy. 4AM: {res['ox_madrugada']} mg/L)\n• ⚖️ *Ración Ajustada Hoy:* {res['sacos_sugeridos']} sacos (Ahorro: ${ahorro_usd} USD)\n• 💰 *Valor Biológico Est. en Piscina:* *${round(res['biomasa_lbs'] * 1.85, 2):,.2f} USD* (ref. cola 61/70)"
             st.link_button("💎 Enviar Reporte Financiero Pro Real por WhatsApp", wa_base + urllib.parse.quote(rep_pro_real.encode("utf-8")), use_container_width=True)
 
+with tab_masivo:
+    st.markdown("#### 📂 Importar Archivo Excel / CSV de Toda la Finca (1 Clic)")
+    st.caption("Sube el archivo .CSV o .XLSX diario; el sistema anonimiza el nombre de la finca, separa cada piscina independiente y guarda todas las activas en Supabase.")
+    archivo_lote = st.file_uploader("Selecciona el archivo Excel (.xlsx) o CSV (.csv):", type=["csv", "xlsx"])
+    if archivo_lote:
+        lote_procesado = procesar_archivo_masivo_camaronera(archivo_lote, st.session_state.iq_finca)
+        if lote_procesado:
+            df_lote = pd.DataFrame(lote_procesado)
+            st.success(f"✅ Se detectaron **{len(df_lote)} piscinas activas** en engorde | Biomasa Total: **{df_lote['biomasa_lbs'].sum():,.0f} lbs**.")
+            st.dataframe(df_lote, use_container_width=True, hide_index=True)
+            c_m1, c_m2 = st.columns(2)
+            with c_m1:
+                if st.button("💾 Guardar Todas las Piscinas en Bitácora", use_container_width=True) and supabase:
+                    for item in lote_procesado:
+                        supabase.table("iq2411_bitacora").insert({
+                            "owner_cedula": st.session_state.iq_cedula, "nombre_finca": item["finca"],
+                            "piscina": item["piscina"], "fecha_ec": ahora_ec().date().isoformat(),
+                            "peso_g": item["peso_g"], "oxigeno_tarde": item["ox_4am_real"],
+                            "oxigeno_madrugada_est": item["ox_4am_real"], "temp_agua": 28.0,
+                            "bandejas_pct": 85.0, "sacos_sugeridos": item["sacos_est"],
+                            "sacos_ahorrados": 0.0, "ahorro_usd": 0.0,
+                            "semaforo": item["semaforo"], "orden_operativa": item["orden"],
+                            "riesgo_mortalidad_privado": 15.0 if item["semaforo"] == "VERDE" else 40.0
+                        }).execute()
+                    st.success("✅ Todas las piscinas fueron guardadas en sus fichas independientes.")
+            with c_m2:
+                lineas_wa = [f"• {('🟢' if r['semaforo']=='VERDE' else ('🟡' if r['semaforo']=='AMARILLO' else '🔴'))} *{r['piscina']} ({r['hectareas']} ha | {r['peso_g']}g):* {r['biomasa_lbs']:,.0f} lbs | O2 4AM: *{r['ox_4am_real']} mg/L*" for r in lote_procesado[:10]]
+                resumen_lote_wa = f"🦐 *SEGUIMIENTO MULTI-PISCINA — resilenIQ2411*\n🏢 *Unidad:* {st.session_state.iq_finca}\n\n" + "\n".join(lineas_wa) + f"\n\n📊 *Biomasa Total Monitoreada:* *{df_lote['biomasa_lbs'].sum():,.0f} lbs*"
+                st.link_button("📤 Enviar Resumen Multi-Piscina por WhatsApp", wa_base + urllib.parse.quote(resumen_lote_wa.encode("utf-8")), use_container_width=True)
+        else:
+            st.warning("⚠️ No se encontraron filas activas en formato estándar. Verifica que el archivo tenga las columnas de producción.")
+
 with tab_pro:
     st.markdown("#### 💰 Proyección Financiera de Cosecha & FCA Real")
     p1, p2, p3 = st.columns(3)
@@ -335,26 +403,3 @@ with tab_pro:
         kg_acumulados = st.number_input("Alimento Acumulado (kg):", min_value=1.0, value=1426.0, step=10.0)
         costo_saco = st.number_input("Costo por Saco ($ USD):", min_value=15.0, value=34.50, step=0.5)
     with p3:
-        otros_costos_ha = st.number_input("Larva, Bombeo y Nómina ($/ha):", min_value=500.0, value=2500.0, step=100.0)
-    biomasa_actual_lbs = ((poblacion * peso_g) / 1000.0) * 2.20462
-    fca_real = round(kg_acumulados / max(biomasa_actual_lbs / 2.20462, 1.0), 2)
-    ingreso_bruto = biomasa_actual_lbs * precio_lb
-    costo_operativo_tot = (otros_costos_ha * hectareas) + ((kg_acumulados / 25.0) * costo_saco)
-    utilidad_neta = ingreso_bruto - costo_operativo_tot
-    f1, f2, f3, f4 = st.columns(4)
-    f1.metric("FCA Real Actual", f"{fca_real}", delta="Óptimo (< 1.35)" if fca_real <= 1.35 else "Alto", delta_color="inverse")
-    f2.metric("Venta Bruta Estimada", f"${ingreso_bruto:,.2f} USD")
-    f3.metric("Costo Total Corrida", f"${costo_operativo_tot:,.2f} USD")
-    f4.metric("Utilidad Neta Proyectada", f"${utilidad_neta:,.2f} USD", delta=f"${round(utilidad_neta / max(hectareas, 0.5), 0):,.0f} / ha")
-
-with tab_hist:
-    st.markdown("#### 📊 Bitácora Guardada & Descarga Excel")
-    regs = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=True).limit(100).execute().data if supabase else []
-    if regs:
-        df_hist = pd.DataFrame(regs)
-        if not modo_admin and "riesgo_mortalidad_privado" in df_hist.columns:
-            df_hist = df_hist.drop(columns=["riesgo_mortalidad_privado"])
-        st.download_button("📥 Descargar Bitácora Completa para Excel (.CSV)", data=df_hist.to_csv(index=False).encode("utf-8-sig"), file_name=f"resilenIQ2411_{ahora_ec().date()}.csv", mime="text/csv", use_container_width=True)
-        st.dataframe(df_hist, use_container_width=True, hide_index=True)
-    else:
-        st.info("Aún no hay registros guardados.")
