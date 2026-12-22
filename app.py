@@ -320,12 +320,6 @@ with tab_cliente:
             st.warning(f"🔐 **MOTOR PRIVADO ADMIN:** Riesgo Mortalidad 48h = **{res['riesgo_mort_privado']}%** | Biomasa = {res['biomasa_kg']} kg.")
         with st.spinner("🧠 Redactando informe ejecutivo técnico..."):
             informe_wa = generar_informe_gerencial_ia(st.session_state.iq_finca, zona_sel, piscina_id, datos_in, clima, lunar_txt, res)
-            st.markdown("#### 📲 Informe Ejecutivo Listo para Gerencia (WhatsApp)")
+            st.markdown("#### 📲 Reportes Listos para Gerencia (WhatsApp)")
             st.text_area("Vista previa:", value=informe_wa, height=160)
-            st.link_button("📤 Enviar Informe Ejecutivo por WhatsApp", wa_base + urllib.parse.quote(informe_wa.encode("utf-8")), use_container_width=True)
-
-with tab_pro:
-    st.markdown("#### 💰 Proyección Financiera de Cosecha & FCA Real")
-    p1, p2, p3 = st.columns(3)
-    with p1:
-        talla_obj = st.selectbox("Talla Objetivo:", list(PRECIOS_EMPACADORA_EC.keys()), index=0)
+            st.link_button("📤 Enviar Informe Operativo por WhatsApp", wa_base + urllib.parse.quote(informe_wa.encode("utf-8")), use_container_width=True)
