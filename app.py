@@ -282,7 +282,6 @@ with tab_cliente:
                         st.rerun()
                     else:
                         st.warning("⚠️ No se pudo leer texto claro en esa imagen; ajusta los datos manualmente abajo.")
-
     c1, c2, c3, c4 = st.columns(4)
     with c1:
         piscina_id = st.text_input("Piscina:", value=st.session_state.ocr_piscina)
@@ -323,3 +322,39 @@ with tab_cliente:
             st.markdown("#### 📲 Reportes Listos para Gerencia (WhatsApp)")
             st.text_area("Vista previa:", value=informe_wa, height=160)
             st.link_button("📤 Enviar Informe Operativo por WhatsApp", wa_base + urllib.parse.quote(informe_wa.encode("utf-8")), use_container_width=True)
+            rep_pro_real = f"💎 *REPORTE FINANCIERO PRO — resilenIQ2411*\n🏢 *Finca:* {st.session_state.iq_finca} | {piscina_id} ({hectareas} ha)\n\n• 🦐 *Biomasa Viva:* {res['biomasa_lbs']:,.0f} lbs ({poblacion:,} animales a {peso_g} g)\n• 🚦 *Estado Operativo:* {res['semaforo']} (Oxígeno proy. 4AM: {res['ox_madrugada']} mg/L)\n• ⚖️ *Ración Ajustada Hoy:* {res['sacos_sugeridos']} sacos (Ahorro: ${ahorro_usd} USD)\n• 💰 *Valor Biológico Est. en Piscina:* *${round(res['biomasa_lbs'] * 1.85, 2):,.2f} USD* (ref. cola 61/70)"
+            st.link_button("💎 Enviar Reporte Financiero Pro Real por WhatsApp", wa_base + urllib.parse.quote(rep_pro_real.encode("utf-8")), use_container_width=True)
+
+with tab_pro:
+    st.markdown("#### 💰 Proyección Financiera de Cosecha & FCA Real")
+    p1, p2, p3 = st.columns(3)
+    with p1:
+        talla_obj = st.selectbox("Talla Objetivo:", list(PRECIOS_EMPACADORA_EC.keys()), index=0)
+        precio_lb = st.number_input("Precio Empacadora ($/lb):", min_value=0.50, value=PRECIOS_EMPACADORA_EC[talla_obj], step=0.05)
+    with p2:
+        kg_acumulados = st.number_input("Alimento Acumulado (kg):", min_value=1.0, value=1426.0, step=10.0)
+        costo_saco = st.number_input("Costo por Saco ($ USD):", min_value=15.0, value=34.50, step=0.5)
+    with p3:
+        otros_costos_ha = st.number_input("Larva, Bombeo y Nómina ($/ha):", min_value=500.0, value=2500.0, step=100.0)
+    biomasa_actual_lbs = ((poblacion * peso_g) / 1000.0) * 2.20462
+    fca_real = round(kg_acumulados / max(biomasa_actual_lbs / 2.20462, 1.0), 2)
+    ingreso_bruto = biomasa_actual_lbs * precio_lb
+    costo_operativo_tot = (otros_costos_ha * hectareas) + ((kg_acumulados / 25.0) * costo_saco)
+    utilidad_neta = ingreso_bruto - costo_operativo_tot
+    f1, f2, f3, f4 = st.columns(4)
+    f1.metric("FCA Real Actual", f"{fca_real}", delta="Óptimo (< 1.35)" if fca_real <= 1.35 else "Alto", delta_color="inverse")
+    f2.metric("Venta Bruta Estimada", f"${ingreso_bruto:,.2f} USD")
+    f3.metric("Costo Total Corrida", f"${costo_operativo_tot:,.2f} USD")
+    f4.metric("Utilidad Neta Proyectada", f"${utilidad_neta:,.2f} USD", delta=f"${round(utilidad_neta / max(hectareas, 0.5), 0):,.0f} / ha")
+
+with tab_hist:
+    st.markdown("#### 📊 Bitácora Guardada & Descarga Excel")
+    regs = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=True).limit(100).execute().data if supabase else []
+    if regs:
+        df_hist = pd.DataFrame(regs)
+        if not modo_admin and "riesgo_mortalidad_privado" in df_hist.columns:
+            df_hist = df_hist.drop(columns=["riesgo_mortalidad_privado"])
+        st.download_button("📥 Descargar Bitácora Completa para Excel (.CSV)", data=df_hist.to_csv(index=False).encode("utf-8-sig"), file_name=f"resilenIQ2411_{ahora_ec().date()}.csv", mime="text/csv", use_container_width=True)
+        st.dataframe(df_hist, use_container_width=True, hide_index=True)
+    else:
+        st.info("Aún no hay registros guardados.")
