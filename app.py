@@ -247,8 +247,9 @@ with st.sidebar:
     st.caption("💼 Propuestas Comerciales (1 Clic)")
     msg_esencial = "🦐 *PLAN ESENCIAL — resilenIQ2411 ($85/mes | hasta 20 ha)*\nTu copiloto predictivo diario para evitar bajas de oxígeno y desperdicio de balanceado:\n\n• 🚦 *Semáforo Nocturno (🟢/🟡/🔴):* Proyectamos el oxígeno de las 4:00 a.m. cruzando tus datos de las 4:00 p.m. con clima satelital y aguaje.\n• ⚖️ *Ajuste Exacto de Tolvas/Sacos:* Te decimos cuánto recortar o mantener hoy (con ahorrar 3 sacos al mes, se paga solo).\n• 📲 *Reportes Ejecutivos:* Listos en 1 clic para gerencia.\n\n🎁 *Prueba 15 días GRATIS en 2 piscinas sin compromiso.*"
     msg_pro = "💎 *PLAN GERENCIAL PRO — resilenIQ2411 ($160/mes | hasta 30 ha)*\nControl biológico y financiero total de tu finca en tiempo real:\n\n• ✅ *Todo el Plan Esencial:* Alerta temprana de hipoxia + ahorro diario de balanceado.\n• 💰 *Proyección de Cosecha ($ USD):* Calcula biomasa viva en libras y venta bruta según talla real de empacadora.\n• 📊 *Control de FCA y Utilidad Neta:* Mide tu conversión real y ganancia neta por hectárea antes de cosechar.\n\n🎁 *Inicia con 15 días de piloto sin costo en 2 piscinas.*"
-    st.link_button("📲 Enviar Plan Esencial (WhatsApp)", "https://wa." + "me/?text=" + urllib.parse.quote(msg_esencial), use_container_width=True)
-    st.link_button("💎 Enviar Plan Pro (WhatsApp)", "https://wa." + "me/?text=" + urllib.parse.quote(msg_pro), use_container_width=True)
+    wa_base = "https://api.whatsapp." + "com/send?text="
+    st.link_button("📲 Enviar Plan Esencial (WhatsApp)", wa_base + urllib.parse.quote(msg_esencial.encode("utf-8")), use_container_width=True)
+    st.link_button("💎 Enviar Plan Pro (WhatsApp)", wa_base + urllib.parse.quote(msg_pro.encode("utf-8")), use_container_width=True)
 
     if st.button("Cerrar Sesión"):
         st.session_state.iq_logged = False
@@ -321,12 +322,10 @@ with tab_cliente:
             informe_wa = generar_informe_gerencial_ia(st.session_state.iq_finca, zona_sel, piscina_id, datos_in, clima, lunar_txt, res)
             st.markdown("#### 📲 Informe Ejecutivo Listo para Gerencia (WhatsApp)")
             st.text_area("Vista previa:", value=informe_wa, height=160)
-            url_wa = "https://wa." + "me/?text=" + urllib.parse.quote(informe_wa)
-            st.link_button("📤 Enviar Informe Ejecutivo por WhatsApp", url_wa, use_container_width=True)
+            st.link_button("📤 Enviar Informe Ejecutivo por WhatsApp", wa_base + urllib.parse.quote(informe_wa.encode("utf-8")), use_container_width=True)
 
 with tab_pro:
     st.markdown("#### 💰 Proyección Financiera de Cosecha & FCA Real")
     p1, p2, p3 = st.columns(3)
     with p1:
         talla_obj = st.selectbox("Talla Objetivo:", list(PRECIOS_EMPACADORA_EC.keys()), index=0)
-        precio_lb = st.number_input("Precio Empacadora ($/lb):", min_value=0.50, value=PRECIOS_EMPACADORA_EC[talla_obj], step=0.05)
