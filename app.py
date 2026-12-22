@@ -52,6 +52,8 @@ h1, h2, h3, p, span, label { color: #ffffff !important; }
 .big-title { font-size: 3.1rem; font-weight: 900; color: #2dd4bf !important; text-align: center; margin-bottom: 0; }
 .sub-title { font-size: 1.1rem; color: #99f6e4 !important; text-align: center; margin-bottom: 20px; }
 .stTextInput input, .stTextArea textarea, .stNumberInput input, .stSelectbox div[data-baseweb="select"], [data-baseweb="tag"] { background-color: #0d262b !important; color: #ffffff !important; border: 1px solid #14b8a6 !important; border-radius: 8px !important; }
+[data-baseweb="popover"], [data-baseweb="popover"] div, [data-baseweb="menu"], ul[role="listbox"] { background-color: #0d262b !important; color: #ffffff !important; border: 1px solid #14b8a6 !important; }
+[data-baseweb="popover"] p, [data-baseweb="popover"] span, [data-baseweb="popover"] label, [role="option"] { color: #ffffff !important; background-color: #0d262b !important; }
 .stButton > button, [data-testid="stDownloadButton"] button { background-color: #14b8a6 !important; color: #041315 !important; font-weight: 900 !important; border-radius: 8px !important; border: none !important; }
 [data-testid="stDownloadButton"] button p, [data-testid="stDownloadButton"] button span { color: #041315 !important; font-weight: 900 !important; }
 [data-testid="stLinkButton"] a { background-color: #2dd4bf !important; color: #041315 !important; font-weight: 900 !important; border-radius: 8px !important; border: none !important; text-decoration: none !important; }
@@ -369,7 +371,8 @@ with tab_cliente:
         ahorro_usd = round(res["sacos_ahorrados"] * 34.5, 2)
         if supabase:
             try:
-                supabase.table("iq2411_bitacora").upsert({"owner_cedula": st.session_state.iq_cedula, "nombre_finca": st.session_state.iq_finca, "piscina": piscina_id.strip(), "fecha_ec": ahora_ec().date().isoformat(), "peso_g": peso_g, "oxigeno_tarde": oxigeno_tarde, "oxigeno_madrugada_est": res["ox_madrugada"], "temp_agua": temp_agua, "bandejas_pct": res["pct_consumo"], "sacos_sugeridos": res["sacos_sugeridos"], "sacos_ahorrados": res["sacos_ahorrados"], "ahorro_usd": ahorro_usd, "semaforo": res["semaforo"], "orden_operativa": res["orden"], "riesgo_mortalidad_privado": res["riesgo_mort_privado"]}, on_conflict="nombre_finca,piscina,fecha_ec").execute()
+                supabase.table("iq2411_bitacora").delete().eq("nombre_finca", st.session_state.iq_finca).eq("piscina", piscina_id.strip()).eq("fecha_ec", ahora_ec().date().isoformat()).execute()
+                supabase.table("iq2411_bitacora").insert({"owner_cedula": st.session_state.iq_cedula, "nombre_finca": st.session_state.iq_finca, "piscina": piscina_id.strip(), "fecha_ec": ahora_ec().date().isoformat(), "peso_g": peso_g, "oxigeno_tarde": oxigeno_tarde, "oxigeno_madrugada_est": res["ox_madrugada"], "temp_agua": temp_agua, "bandejas_pct": res["pct_consumo"], "sacos_sugeridos": res["sacos_sugeridos"], "sacos_ahorrados": res["sacos_ahorrados"], "ahorro_usd": ahorro_usd, "semaforo": res["semaforo"], "orden_operativa": res["orden"], "riesgo_mortalidad_privado": res["riesgo_mort_privado"]}).execute()
             except Exception:
                 pass
         color_hex = "#00ff87" if res["semaforo"] == "VERDE" else ("#ffd166" if res["semaforo"] == "AMARILLO" else "#ff4757")
@@ -404,19 +407,21 @@ with tab_masivo:
             psc_elegidas = st.multiselect("🎯 Filtrar Piscinas para el Reporte Ejecutivo (WhatsApp):", options=todas_psc, default=default_5 if default_5 else todas_psc[:5])
             c_m1, c_m2 = st.columns(2)
             with c_m1:
-                if st.button("💾 Guardar / Actualizar TODAS en Base de Datos (ML)", use_container_width=True) and supabase:
+                if st.button("💾 Guardar / Actualizar TODAS sin Duplicados", use_container_width=True) and supabase:
+                    hoy_str = ahora_ec().date().isoformat()
+                    supabase.table("iq2411_bitacora").delete().eq("nombre_finca", st.session_state.iq_finca).eq("fecha_ec", hoy_str).execute()
                     for item in lote_procesado:
-                        supabase.table("iq2411_bitacora").upsert({
+                        supabase.table("iq2411_bitacora").insert({
                             "owner_cedula": st.session_state.iq_cedula, "nombre_finca": item["finca"],
-                            "piscina": item["piscina"], "fecha_ec": ahora_ec().date().isoformat(),
+                            "piscina": item["piscina"], "fecha_ec": hoy_str,
                             "peso_g": item["peso_g"], "oxigeno_tarde": item["ox_4am_real"],
                             "oxigeno_madrugada_est": item["ox_4am_real"], "temp_agua": 28.0,
                             "bandejas_pct": 85.0, "sacos_sugeridos": item["sacos_est"],
                             "sacos_ahorrados": 0.0, "ahorro_usd": 0.0,
                             "semaforo": item["semaforo"], "orden_operativa": item["orden"],
                             "riesgo_mortalidad_privado": 15.0 if item["semaforo"] == "VERDE" else 40.0
-                        }, on_conflict="nombre_finca,piscina,fecha_ec").execute()
-                    st.success(f"✅ {len(df_lote)} piscinas actualizadas sin duplicados en Supabase.")
+                        }).execute()
+                    st.success(f"✅ {len(df_lote)} piscinas guardadas limpias (0 duplicados) en Supabase.")
             with c_m2:
                 ejecutar_lote_ia = st.button("⚡ Ejecutar Diagnóstico IA de Piscinas Filtradas", use_container_width=True)
             if ejecutar_lote_ia and psc_elegidas:
@@ -439,50 +444,58 @@ with tab_masivo:
         else:
             st.warning("⚠️ No se encontraron filas activas en formato estándar.")
 
+regs_fin = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=False).limit(500).execute().data if supabase else []
+df_fin_all = pd.DataFrame(regs_fin) if regs_fin else pd.DataFrame()
+
 with tab_pro:
-    st.markdown("#### 💰 Proyección Financiera de Cosecha & FCA Real")
+    st.markdown("#### 💰 Proyección Financiera de Cosecha, Margen por Piscina & FCA Real")
+    opciones_fin = ["TODAS LAS PISCINAS (CONSOLIDADO FINCA)"] + (sorted(df_fin_all["piscina"].unique().tolist()) if not df_fin_all.empty else list(FICHA_BASE_PISCINAS.keys()))
+    sel_fin = st.selectbox("🔍 Seleccionar Unidad Financiera (Consolidado o Piscina Individual):", opciones_fin, key="sel_fin_tab")
+
     p1, p2, p3 = st.columns(3)
     with p1:
-        talla_obj = st.selectbox("Talla Objetivo:", list(PRECIOS_EMPACADORA_EC.keys()), index=0)
+        talla_obj = st.selectbox("Talla Objetivo Empacadora:", list(PRECIOS_EMPACADORA_EC.keys()), index=1)
         precio_lb = st.number_input("Precio Empacadora ($/lb):", min_value=0.50, value=PRECIOS_EMPACADORA_EC[talla_obj], step=0.05)
     with p2:
-        kg_acumulados = st.number_input("Alimento Acumulado (kg):", min_value=1.0, value=1426.0, step=10.0)
         costo_saco = st.number_input("Costo por Saco ($ USD):", min_value=15.0, value=34.50, step=0.5)
+        fca_est_in = st.number_input("FCA Referencial Actual:", min_value=0.70, max_value=2.50, value=1.18, step=0.05)
     with p3:
         otros_costos_ha = st.number_input("Larva, Bombeo y Nómina ($/ha):", min_value=500.0, value=2500.0, step=100.0)
-    biomasa_actual_lbs = ((poblacion * peso_g) / 1000.0) * 2.20462
-    fca_real = round(kg_acumulados / max(biomasa_actual_lbs / 2.20462, 1.0), 2)
-    ingreso_bruto = biomasa_actual_lbs * precio_lb
-    costo_operativo_tot = (otros_costos_ha * hectareas) + ((kg_acumulados / 25.0) * costo_saco)
-    utilidad_neta = ingreso_bruto - costo_operativo_tot
-    f1, f2, f3, f4 = st.columns(4)
-    f1.metric("FCA Real Actual", f"{fca_real}", delta="Óptimo (< 1.35)" if fca_real <= 1.35 else "Alto", delta_color="inverse")
-    f2.metric("Venta Bruta Estimada", f"${ingreso_bruto:,.2f} USD")
-    f3.metric("Costo Total Corrida", f"${costo_operativo_tot:,.2f} USD")
-    f4.metric("Utilidad Neta Proyectada", f"${utilidad_neta:,.2f} USD", delta=f"${round(utilidad_neta / max(hectareas, 0.5), 0):,.0f} / ha")
 
-with tab_hist:
-    st.markdown("#### 📈 Curva de Crecimiento, Fecha Estimada de Cosecha & Bitácora por Piscina")
-    regs = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=False).limit(500).execute().data if supabase else []
-    if regs:
-        df_all = pd.DataFrame(regs)
-        if not modo_admin and "riesgo_mortalidad_privado" in df_all.columns:
-            df_all = df_all.drop(columns=["riesgo_mortalidad_privado"])
-        piscinas_disp = sorted(df_all["piscina"].unique().tolist())
-        psc_sel = st.selectbox("🔍 Filtrar Ficha Independiente de Piscina:", ["TODAS LAS PISCINAS"] + piscinas_disp)
-        df_ver = df_all if psc_sel == "TODAS LAS PISCINAS" else df_all[df_all["piscina"] == psc_sel]
-        if psc_sel != "TODAS LAS PISCINAS" and not df_ver.empty:
-            peso_ult = float(df_ver.iloc[-1]["peso_g"])
-            talla_meta_g = st.slider("Meta de Peso para Cosecha (gramos):", min_value=10.0, max_value=30.0, value=18.0, step=1.0)
-            dias_faltantes = max(0, int(math.ceil((talla_meta_g - peso_ult) / 0.28)))
-            fecha_cosecha_est = ahora_ec().date() + datetime.timedelta(days=dias_faltantes)
-            k1, k2, k3 = st.columns(3)
-            k1.metric("Peso Actual Registrado", f"{peso_ult} g")
-            k2.metric("Días Estimados a Cosecha", f"{dias_faltantes} días", delta="Ritmo 1.96 g/semana")
-            k3.metric("Fecha Proyectada Cosecha", fecha_cosecha_est.strftime("%d/%m/%Y"))
-            if len(df_ver) > 1:
-                st.line_chart(df_ver.set_index("fecha_ec")[["peso_g", "oxigeno_madrugada_est"]])
-        st.download_button(f"📥 Descargar Excel de {psc_sel} (.CSV)", data=df_ver.to_csv(index=False).encode("utf-8-sig"), file_name=f"resilenIQ2411_{psc_sel.replace(' ', '_')}_{ahora_ec().date()}.csv", mime="text/csv", use_container_width=True)
-        st.dataframe(df_ver.iloc[::-1], use_container_width=True, hide_index=True)
-    else:
-        st.info("Aún no hay registros guardados. Importa tu archivo CSV/Excel en la pestaña 2 o guarda un diagnóstico en la pestaña 1.")
+    if not df_fin_all.empty:
+        df_ult_fin = df_fin_all.drop_duplicates(subset=["piscina"], keep="last").sort_values("piscina")
+        filas_fin = []
+        for _, r in df_ult_fin.iterrows():
+            p_nom = r["piscina"]
+            ha_p, pob_p = FICHA_BASE_PISCINAS.get(p_nom, (1.80, 150000))
+            peso_p = float(r["peso_g"])
+            biom_kg = (pob_p * peso_p) / 1000.0
+            biom_lbs = biom_kg * 2.20462
+            kg_alim = biom_kg * fca_est_in
+            venta_p = biom_lbs * precio_lb
+            costo_p = (otros_costos_ha * ha_p) + ((kg_alim / 25.0) * costo_saco)
+            margen_p = venta_p - costo_p
+            filas_fin.append({"Piscina": p_nom, "Hectáreas": ha_p, "Peso (g)": peso_p, "Biomasa (lbs)": round(biom_lbs, 0), "Venta Est. ($)": round(venta_p, 2), "Costo Est. ($)": round(costo_p, 2), "Margen Neto ($)": round(margen_p, 2), "Margen $/ha": round(margen_p / max(ha_p, 0.5), 0)})
+        df_res_fin = pd.DataFrame(filas_fin)
+
+        if sel_fin == "TODAS LAS PISCINAS (CONSOLIDADO FINCA)":
+            tot_ha = df_res_fin["Hectáreas"].sum()
+            tot_lbs = df_res_fin["Biomasa (lbs)"].sum()
+            tot_venta = df_res_fin["Venta Est. ($)"].sum()
+            tot_costo = df_res_fin["Costo Est. ($)"].sum()
+            tot_margen = df_res_fin["Margen Neto ($)"].sum()
+            f1, f2, f3, f4 = st.columns(4)
+            f1.metric("Biomasa Consolidada Finca", f"{tot_lbs:,.0f} lbs", delta=f"{tot_ha:.2f} ha totales")
+            f2.metric("Venta Bruta Consolidada", f"${tot_venta:,.2f} USD")
+            f3.metric("Costo Total Finca", f"${tot_costo:,.2f} USD")
+            f4.metric("Margen Neto Consolidado", f"${tot_margen:,.2f} USD", delta=f"${round(tot_margen / max(tot_ha, 1), 0):,.0f} / ha")
+            st.dataframe(df_res_fin, use_container_width=True, hide_index=True)
+            rep_fin_wa = f"💎 *CONSOLIDADO FINANCIERO PRO — resilenIQ2411*\n🏢 *Unidad:* {st.session_state.iq_finca} ({len(df_res_fin)} piscinas | {tot_ha:.2f} ha)\n\n• 🦐 *Biomasa Total:* {tot_lbs:,.0f} lbs\n• 💵 *Venta Bruta Est. ({talla_obj}):* ${tot_venta:,.2f} USD\n• 📉 *Costo Operativo Total:* ${tot_costo:,.2f} USD\n• 💰 *Margen Neto Proyectado:* *${tot_margen:,.2f} USD*"
+            st.link_button("💎 Enviar Consolidado Financiero por WhatsApp", wa_base + urllib.parse.quote(rep_fin_wa.encode("utf-8")), use_container_width=True)
+        else:
+            fila_u = df_res_fin[df_res_fin["Piscina"] == sel_fin].iloc[0]
+            f1, f2, f3, f4 = st.columns(4)
+            f1.metric("Biomasa Viva Piscina", f"{fila_u['Biomasa (lbs)']:,.0f} lbs", delta=f"{fila_u['Peso (g)']} g | {fila_u['Hectáreas']} ha")
+            f2.metric("Venta Bruta Estimada", f"${fila_u['Venta Est. ($)']:,.2f} USD")
+            f3.metric("Costo Total Piscina", f"${fila_u['Costo Est. ($)']:,.2f} USD")
+            f4.metric("Margen Neto Piscina", f"${fila_u['Margen Neto ($)']:,.2f} USD", delta=f"${fila_u['Margen $/ha']:,.0f} / ha")
