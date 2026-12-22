@@ -336,4 +336,11 @@ with tab_pro:
     f2.metric("Venta Bruta Estimada", f"${ingreso_bruto:,.2f} USD")
     f3.metric("Costo Total Corrida", f"${costo_operativo_tot:,.2f} USD")
     f4.metric("Utilidad Neta Proyectada", f"${utilidad_neta:,.2f} USD", delta=f"${round(utilidad_neta / max(hectareas, 0.5), 0):,.0f} / ha")
+    with tab_hist:
+    st.markdown("#### 📊 Bitácora Guardada & Ahorro Acumulado")
+    regs = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=True).limit(50).execute().data if supabase else []
+    if regs:
+        st.success(f"💵 **Ahorro Total Acumulado:** **${sum(r.get('ahorro_usd', 0) for r in regs):,.2f} USD** en {len(regs)} registros.")
+    st.dataframe(regs if regs else [{"Estado": "Aún no hay registros guardados."}], use_container_width=True, hide_index=True)
+
 
