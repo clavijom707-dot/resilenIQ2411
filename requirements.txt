@@ -5,3 +5,4 @@ supabase
 openai
 pytesseract
 Pillow
+openpyxl
