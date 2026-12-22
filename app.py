@@ -44,7 +44,7 @@ client_ia = init_ia()
 st.markdown("""<style>
 #MainMenu, footer, [data-testid="stAppDeployButton"], [data-testid="stDecoration"], .stAppDeployButton, .viewerBadge_container__1QSob, [data-testid="manage-app-button"] { display: none !important; }
 header[data-testid="stHeader"] { background: transparent !important; display: flex !important; visibility: visible !important; }
-[data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapseButton"], [data-testid="collapsedControl"], [data-testid="stSidebarCollapsedControl"] { display: flex !important; visibility: visible !important; opacity: 1 !important; color: #00e5ff !important; background-color: #0f1926 !important; border: 1px solid #00e5ff !important; border-radius: 8px !important; }
+.stTextInput input, .stTextArea textarea, .stNumberInput input, .stSelectbox div[data-baseweb="select"] { background-color: #162232 !important; color: #ffffff !important; border: 1px solid #00e5ff !important; border-radius: 8px !important; }
 html, body, [data-testid="stAppViewContainer"], .stApp { background-color: #0b131e !important; color: #ffffff !important; }
 .block-container { padding-top: 1.5rem !important; }
 h1, h2, h3, p, span, label { color: #ffffff !important; }
