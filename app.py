@@ -53,12 +53,14 @@ h1, h2, h3, p, span, label { color: #ffffff !important; }
 .big-title { font-size: 3.1rem; font-weight: 900; color: #2dd4bf !important; text-align: center; margin-bottom: 0; }
 .sub-title { font-size: 1.1rem; color: #99f6e4 !important; text-align: center; margin-bottom: 20px; }
 .stTextInput input, .stTextArea textarea, .stNumberInput input, .stSelectbox div[data-baseweb="select"] { background-color: #0d262b !important; color: #ffffff !important; border: 1px solid #14b8a6 !important; border-radius: 8px !important; }
-.stButton > button { background-color: #14b8a6 !important; color: #041315 !important; font-weight: 900 !important; border-radius: 8px !important; border: none !important; }
+.stButton > button, [data-testid="stDownloadButton"] button { background-color: #14b8a6 !important; color: #041315 !important; font-weight: 900 !important; border-radius: 8px !important; border: none !important; }
+[data-testid="stDownloadButton"] button p, [data-testid="stDownloadButton"] button span { color: #041315 !important; font-weight: 900 !important; }
 [data-testid="stLinkButton"] a { background-color: #2dd4bf !important; color: #041315 !important; font-weight: 900 !important; border-radius: 8px !important; border: none !important; text-decoration: none !important; }
 [data-testid="stLinkButton"] a p, [data-testid="stLinkButton"] a span { color: #041315 !important; font-weight: 900 !important; }
 [data-testid="stExpander"], [data-testid="stExpander"] summary { background-color: #0d262b !important; color: #2dd4bf !important; border: 1px solid #14b8a6 !important; border-radius: 8px !important; }
 [data-testid="stFileUploaderDropzone"] { background-color: #0d262b !important; color: #ffffff !important; border: 1px dashed #2dd4bf !important; border-radius: 10px !important; }
 [data-testid="stFileUploaderDropzone"] button { background-color: #14b8a6 !important; color: #041315 !important; font-weight: bold !important; border: none !important; }
+[data-testid="stElementToolbar"], [data-testid="stElementToolbarButton"] { background-color: #0d262b !important; color: #2dd4bf !important; border: 1px solid #14b8a6 !important; border-radius: 6px !important; }
 [data-testid="stMetricDelta"] > div { background-color: #0d262b !important; color: #2dd4bf !important; padding: 2px 8px; border-radius: 6px; }
 [data-testid="stSidebar"] { background-color: #0a1f24 !important; }
 .sello-tiempo { background-color: #14b8a6; color: #041315; font-weight: bold; padding: 6px 14px; border-radius: 8px; font-size: 0.9rem; display: inline-block; margin-bottom: 12px; }
@@ -204,9 +206,9 @@ def generar_informe_gerencial_ia(finca, zona, piscina, datos, clima, lunar_txt, 
     fallback = f"*REPORTE OPERATIVO resilenIQ2411*\nFinca: {finca} | {piscina} ({datos['hectareas']} ha)\nBiomasa: *{res['biomasa_lbs']:,.0f} lbs* ({datos['poblacion']:,} animales a {datos['peso_g']}g)\nSemaforo: *{res['semaforo']}*\nOxigeno proy. 4AM: *{res['ox_madrugada']} mg/L*\nRacion sugerida: *{res['sacos_sugeridos']} sacos* (Ahorro: {res['sacos_ahorrados']} sacos)\n{res['orden']}"
     if not client_ia:
         return fallback
-    prompt = f"Redacta un informe ejecutivo breve (maximo 110 palabras) para el dueño/gerente de la camaronera '{finca}' ({zona}), {piscina} ({datos['hectareas']} ha). Poblacion: {datos['poblacion']:,} animales, Peso: {datos['peso_g']}g, Biomasa: {res['biomasa_lbs']:,.0f} lbs. Alimento tabla: {datos['alim_tabla_kg']} kg, Consumo tolva: {datos['cons_tolva_kg']} kg. Oxigeno 4PM: {datos['oxigeno_tarde']} mg/L -> Proy. 4AM: {res['ox_madrugada']} mg/L. Clima: Nubosidad {clima['nubosidad_tarde']}%, Lluvia nocturna {clima['prob_lluvia']}%, Marea: {lunar_txt}. Semaforo: {res['semaforo']}. REGLA: No menciones porcentajes de mortalidad ni formulas internas. Usa formato limpio de WhatsApp (*texto*) y cierra con la orden operativa."
+    prompt = f"Redacta un informe ejecutivo breve (maximo 110 palabras) para el dueño/gerente de la camaronera '{finca}' ({zona}), {piscina} ({datos['hectareas']} ha). Poblacion: {datos['poblacion']:,} animales, Peso: {datos['peso_g']}g, Biomasa: {res['biomasa_lbs']:,.0f} lbs. Alimento tabla: {datos['alim_tabla_kg']} kg, Consumo tolva: {datos['cons_tolva_kg']} kg. Oxigeno 4PM: {datos['oxigeno_tarde']} mg/L -> Proy. 4AM: {res['ox_madrugada']} mg/L. Clima: Nubosidad {clima['nubosidad_tarde']}%, Lluvia nocturna {clima['prob_lluvia']}%, Marea: {lunar_txt}. Semaforo: {res['semaforo']}. REGLA: No menciones porcentajes de mortalidad ni formulas internas. Usa formato sutil y atractivo de WhatsApp (*texto* y viñetas con emojis) y cierra con la orden operativa."
     try:
-        r = client_ia.chat.completions.create(model="deepseek-chat", messages=[{"role": "system", "content": "Director tecnico acuicola en Ecuador. Reportes ejecutivos claros para WhatsApp."}, {"role": "user", "content": prompt}], temperature=0.3, timeout=25)
+        r = client_ia.chat.completions.create(model="deepseek-chat", messages=[{"role": "system", "content": "Director tecnico acuicola en Ecuador. Reportes ejecutivos sutiles y profesionales para WhatsApp."}, {"role": "user", "content": prompt}], temperature=0.3, timeout=25)
         return next(iter(r.choices)).message.content.strip()
     except Exception:
         return fallback
@@ -241,6 +243,13 @@ with st.sidebar:
                     }).execute()
                     st.success("✅ Finca activada por 30 días.")
 
+    st.divider()
+    st.caption("💼 Propuestas Comerciales (1 Clic)")
+    msg_esencial = "🦐 *PLAN ESENCIAL — resilenIQ2411 ($85/mes | hasta 20 ha)*\nTu copiloto predictivo diario para evitar bajas de oxígeno y desperdicio de balanceado:\n\n• 🚦 *Semáforo Nocturno (🟢/🟡/🔴):* Proyectamos el oxígeno de las 4:00 a.m. cruzando tus datos de las 4:00 p.m. con clima satelital y aguaje.\n• ⚖️ *Ajuste Exacto de Tolvas/Sacos:* Te decimos cuánto recortar o mantener hoy (con ahorrar 3 sacos al mes, se paga solo).\n• 📲 *Reportes Ejecutivos:* Listos en 1 clic para gerencia.\n\n🎁 *Prueba 15 días GRATIS en 2 piscinas sin compromiso.*"
+    msg_pro = "💎 *PLAN GERENCIAL PRO — resilenIQ2411 ($160/mes | hasta 30 ha)*\nControl biológico y financiero total de tu finca en tiempo real:\n\n• ✅ *Todo el Plan Esencial:* Alerta temprana de hipoxia + ahorro diario de balanceado.\n• 💰 *Proyección de Cosecha ($ USD):* Calcula biomasa viva en libras y venta bruta según talla real de empacadora.\n• 📊 *Control de FCA y Utilidad Neta:* Mide tu conversión real y ganancia neta por hectárea antes de cosechar.\n\n🎁 *Inicia con 15 días de piloto sin costo en 2 piscinas.*"
+    st.link_button("📲 Enviar Plan Esencial (WhatsApp)", "https://wa." + "me/?text=" + urllib.parse.quote(msg_esencial), use_container_width=True)
+    st.link_button("💎 Enviar Plan Pro (WhatsApp)", "https://wa." + "me/?text=" + urllib.parse.quote(msg_pro), use_container_width=True)
+
     if st.button("Cerrar Sesión"):
         st.session_state.iq_logged = False
         st.rerun()
@@ -271,7 +280,7 @@ with tab_cliente:
                         st.success("✅ Datos extraídos y cargados abajo.")
                         st.rerun()
                     else:
-                        st.warning("⚠️ No se pudo leer texto claro en esa imagen; verifica o ajusta los datos manualmente abajo.")
+                        st.warning("⚠️ No se pudo leer texto claro en esa imagen; ajusta los datos manualmente abajo.")
 
     c1, c2, c3, c4 = st.columns(4)
     with c1:
@@ -321,21 +330,3 @@ with tab_pro:
     with p1:
         talla_obj = st.selectbox("Talla Objetivo:", list(PRECIOS_EMPACADORA_EC.keys()), index=0)
         precio_lb = st.number_input("Precio Empacadora ($/lb):", min_value=0.50, value=PRECIOS_EMPACADORA_EC[talla_obj], step=0.05)
-    with p2:
-        kg_acumulados = st.number_input("Alimento Acumulado (kg):", min_value=1.0, value=1426.0, step=10.0)
-        costo_saco = st.number_input("Costo por Saco ($ USD):", min_value=15.0, value=34.50, step=0.5)
-    with p3:
-        otros_costos_ha = st.number_input("Larva, Bombeo y Nómina ($/ha):", min_value=500.0, value=2500.0, step=100.0)
-    biomasa_actual_lbs = ((poblacion * peso_g) / 1000.0) * 2.20462
-    fca_real = round(kg_acumulados / max(biomasa_actual_lbs / 2.20462, 1.0), 2)
-    ingreso_bruto = biomasa_actual_lbs * precio_lb
-    costo_operativo_tot = (otros_costos_ha * hectareas) + ((kg_acumulados / 25.0) * costo_saco)
-    utilidad_neta = ingreso_bruto - costo_operativo_tot
-    f1, f2, f3, f4 = st.columns(4)
-    f1.metric("FCA Real Actual", f"{fca_real}", delta="Óptimo (< 1.35)" if fca_real <= 1.35 else "Alto", delta_color="inverse")
-    f2.metric("Venta Bruta Estimada", f"${ingreso_bruto:,.2f} USD")
-    f3.metric("Costo Total Corrida", f"${costo_operativo_tot:,.2f} USD")
-    f4.metric("Utilidad Neta Proyectada", f"${utilidad_neta:,.2f} USD", delta=f"${round(utilidad_neta / max(hectareas, 0.5), 0):,.0f} / ha")
-with tab_hist: st.markdown("#### 📊 Bitácora Guardada"); regs = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=True).limit(50).execute().data if supabase else []; st.dataframe(regs if regs else [{"Estado": "Aún no hay registros guardados."}], use_container_width=True, hide_index=True)
-
-
