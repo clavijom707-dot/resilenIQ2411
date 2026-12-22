@@ -44,20 +44,24 @@ client_ia = init_ia()
 st.markdown("""<style>
 #MainMenu, footer, [data-testid="stAppDeployButton"], [data-testid="stDecoration"], .stAppDeployButton, .viewerBadge_container__1QSob, [data-testid="manage-app-button"] { display: none !important; }
 header[data-testid="stHeader"] { background: transparent !important; display: flex !important; visibility: visible !important; }
-.stTextInput input, .stTextArea textarea, .stNumberInput input, .stSelectbox div[data-baseweb="select"] { background-color: #162232 !important; color: #ffffff !important; border: 1px solid #00e5ff !important; border-radius: 8px !important; }
-html, body, [data-testid="stAppViewContainer"], .stApp { background-color: #0b131e !important; color: #ffffff !important; }
+[data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapseButton"], [data-testid="collapsedControl"], [data-testid="stSidebarCollapsedControl"] { display: flex !important; visibility: visible !important; opacity: 1 !important; color: #2dd4bf !important; background-color: #0d262b !important; border: 1px solid #2dd4bf !important; border-radius: 8px !important; }
+html, body, [data-testid="stAppViewContainer"], .stApp { background-color: #07171a !important; color: #ffffff !important; }
 .block-container { padding-top: 1.5rem !important; }
 h1, h2, h3, p, span, label { color: #ffffff !important; }
-.big-title { font-size: 3.1rem; font-weight: 900; color: #00e5ff !important; text-align: center; margin-bottom: 0; }
-.sub-title { font-size: 1.1rem; color: #94a3b8 !important; text-align: center; margin-bottom: 20px; }
-.stTextInput input, .stNumberInput input, .stSelectbox div[data-baseweb="select"] { background-color: #162232 !important; color: #ffffff !important; border: 1px solid #00e5ff !important; border-radius: 8px !important; }
-.stButton > button { background-color: #00e5ff !important; color: #0b131e !important; font-weight: 900 !important; border-radius: 8px !important; border: none !important; }
-[data-testid="stSidebar"] { background-color: #0f1926 !important; }
-.sello-tiempo { background-color: #00e5ff; color: #0b131e; font-weight: bold; padding: 6px 14px; border-radius: 8px; font-size: 0.9rem; display: inline-block; margin-bottom: 12px; }
-.stAlert > div { background-color: #162232 !important; color: #ffffff !important; border: 1px solid #00e5ff !important; }
+.big-title { font-size: 3.1rem; font-weight: 900; color: #2dd4bf !important; text-align: center; margin-bottom: 0; }
+.sub-title { font-size: 1.1rem; color: #99f6e4 !important; text-align: center; margin-bottom: 20px; }
+.stTextInput input, .stTextArea textarea, .stNumberInput input, .stSelectbox div[data-baseweb="select"] { background-color: #0d262b !important; color: #ffffff !important; border: 1px solid #14b8a6 !important; border-radius: 8px !important; }
+.stButton > button { background-color: #14b8a6 !important; color: #041315 !important; font-weight: 900 !important; border-radius: 8px !important; border: none !important; }
+[data-testid="stLinkButton"] a { background-color: #2dd4bf !important; color: #041315 !important; font-weight: 900 !important; border-radius: 8px !important; border: none !important; text-decoration: none !important; }
+[data-testid="stLinkButton"] a p, [data-testid="stLinkButton"] a span { color: #041315 !important; font-weight: 900 !important; }
+[data-testid="stExpander"], [data-testid="stExpander"] summary { background-color: #0d262b !important; color: #2dd4bf !important; border: 1px solid #14b8a6 !important; border-radius: 8px !important; }
+[data-testid="stMetricDelta"] > div { background-color: #0d262b !important; color: #2dd4bf !important; padding: 2px 8px; border-radius: 6px; }
+[data-testid="stSidebar"] { background-color: #0a1f24 !important; }
+.sello-tiempo { background-color: #14b8a6; color: #041315; font-weight: bold; padding: 6px 14px; border-radius: 8px; font-size: 0.9rem; display: inline-block; margin-bottom: 12px; }
+.stAlert > div { background-color: #0d262b !important; color: #ffffff !important; border: 1px solid #14b8a6 !important; }
 </style>""", unsafe_allow_html=True)
 
-for k, v in [("iq_logged", False), ("iq_cedula", None), ("iq_finca", "Camaronera Demo"), ("iq_zona", "La Libertad / Santa Elena / Chanduy"), ("iq_plan", "PRO")]:
+for k, v in [("iq_logged", False), ("iq_cedula", None), ("iq_finca", "Camaronera Demo"), ("iq_zona", "La Libertad / Santa Elena / Chanduy"), ("iq_plan", "PRO"), ("ocr_piscina", "Piscina 01"), ("ocr_ha", 1.8), ("ocr_pob", 230000), ("ocr_peso", 6.77), ("ocr_tabla", 182.0), ("ocr_tolva", 0.0)]:
     if k not in st.session_state:
         st.session_state[k] = v
 
@@ -106,6 +110,22 @@ PRECIOS_EMPACADORA_EC = {
     "7g-10g (Cola 71/90)": 1.65, "12g (Cola 61/70)": 1.85, "15g (Cola 51/60)": 2.15,
     "18g (Cola 41/50)": 2.45, "22g (Cola 36/40)": 2.75, "26g (Cola 31/35)": 3.05
 }
+
+def extraer_datos_foto_ocr(imagen_bytes, mime_type):
+    gem_key = get_secret("GEMINI_API_KEY")
+    if not gem_key:
+        return None
+    try:
+        b64 = base64.b64encode(imagen_bytes).decode("utf-8")
+        g_host = "generativelanguage.google" + "apis.com"
+        url = f"https://{g_host}/v1beta/models/gemini-2.0-flash:generateContent?key={gem_key}"
+        prompt = 'Analiza esta tabla de produccion camaronera y extrae SOLO los valores de la ULTIMA fila (fecha mas reciente) en JSON puro sin markdown: {"piscina": "Piscina 01", "hectareas": 1.8, "poblacion": 230000, "peso_g": 6.77, "alim_tabla_kg": 182.0, "cons_tolva_kg": 0.0}'
+        payload = {"contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": mime_type, "data": b64}}]}]}
+        res = requests.post(url, json=payload, timeout=20).json()
+        txt = res["candidates"][0]["content"]["parts"][0]["text"].replace("```json", "").replace("```", "").strip()
+        return json.loads(txt)
+    except Exception:
+        return None
 
 @st.cache_data(ttl=1800)
 def obtener_clima_satelital(lat, lon):
@@ -201,8 +221,8 @@ with st.sidebar:
     lunar_txt, es_aguaje = fase_lunar_aguaje()
 
     st.info(f"🛰️ **Clima Satelital ({zona_sel.split('(')[0].strip()}):**\n* Temp. Aire: **{clima['temp_aire']}°C**\n* Nubosidad Tarde: **{clima['nubosidad_tarde']}%**\n* Lluvia Nocturna: **{clima['prob_lluvia']}%**\n* Marea: **{lunar_txt}**")
-    modo_admin = False
 
+    modo_admin = False
     if st.session_state.iq_cedula == CEDULA_ADMIN:
         st.divider()
         modo_admin = st.toggle("🔐 Auditoría Privada Mortalidad", value=True)
@@ -219,8 +239,7 @@ with st.sidebar:
                         "password_hash": hashlib.sha256(f_pass.strip().encode()).hexdigest(),
                         "fecha_vencimiento": (ahora_ec() + datetime.timedelta(days=30)).isoformat()
                     }).execute()
-                
-                modo_admin = False
+                    st.success("✅ Finca activada por 30 días.")
 
     if st.button("Cerrar Sesión"):
         st.session_state.iq_logged = False
@@ -232,21 +251,38 @@ st.markdown(f"<div class='sello-tiempo'>🕒 Hora Ecuador: {ahora_ec().strftime(
 tab_cliente, tab_pro, tab_hist = st.tabs(["🚦 Semáforo & Tolva Diaria", "💰 Proyección Cosecha & Utilidad ($)", "📊 Bitácora Guardada"])
 
 with tab_cliente:
-    st.markdown("#### 📸 Subir Foto de Bitácora / Excel (Opcional) o Ingresar Datos")
+    st.markdown("#### 📸 Subir Foto de Bitácora / Excel (Visión IA) o Ingresar Datos")
     foto_hoja = st.file_uploader("Sube la foto de la hoja de producción:", type=["png", "jpg", "jpeg"])
     if foto_hoja:
-        st.image(foto_hoja, caption="Hoja cargada", width=350)
+        col_img, col_ocr = st.columns([1.2, 1])
+        with col_img:
+            st.image(foto_hoja, caption="Hoja de producción cargada", width=340)
+        with col_ocr:
+            if st.button("🔍 Extraer Datos de la Foto con Visión IA"):
+                with st.spinner("Leyendo tabla con Visión IA..."):
+                    extraido = extraer_datos_foto_ocr(foto_hoja.getvalue(), foto_hoja.type)
+                    if extraido:
+                        st.session_state.ocr_piscina = str(extraido.get("piscina", "Piscina 01"))
+                        st.session_state.ocr_ha = float(extraido.get("hectareas", 1.8))
+                        st.session_state.ocr_pob = int(extraido.get("poblacion", 230000))
+                        st.session_state.ocr_peso = float(extraido.get("peso_g", 6.77))
+                        st.session_state.ocr_tabla = float(extraido.get("alim_tabla_kg", 182.0))
+                        st.session_state.ocr_tolva = float(extraido.get("cons_tolva_kg", 0.0))
+                        st.success("✅ Datos extraídos y cargados abajo.")
+                        st.rerun()
+                    else:
+                        st.info("ℹ️ Agrega GEMINI_API_KEY en Secrets para lectura automática, o verifica los datos abajo.")
 
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        piscina_id = st.text_input("Piscina:", value="Piscina 01")
-        hectareas = st.number_input("Hectáreas (ha):", min_value=0.1, value=1.8, step=0.1)
+        piscina_id = st.text_input("Piscina:", value=st.session_state.ocr_piscina)
+        hectareas = st.number_input("Hectáreas (ha):", min_value=0.1, value=st.session_state.ocr_ha, step=0.1)
     with c2:
-        poblacion = st.number_input("Población Actual (animales):", min_value=1000, value=230000, step=5000)
-        peso_g = st.number_input("Peso Promedio (gramos):", min_value=0.1, value=6.77, step=0.1)
+        poblacion = st.number_input("Población Actual (animales):", min_value=1000, value=st.session_state.ocr_pob, step=5000)
+        peso_g = st.number_input("Peso Promedio (gramos):", min_value=0.1, value=st.session_state.ocr_peso, step=0.1)
     with c3:
-        alim_tabla_kg = st.number_input("Alimento Tabla (kg/día):", min_value=0.0, value=182.0, step=5.0)
-        cons_tolva_kg = st.number_input("Consumo Tolva + Voleo (kg):", min_value=0.0, value=0.0, step=5.0)
+        alim_tabla_kg = st.number_input("Alimento Tabla (kg/día):", min_value=0.0, value=st.session_state.ocr_tabla, step=5.0)
+        cons_tolva_kg = st.number_input("Consumo Tolva + Voleo (kg):", min_value=0.0, value=st.session_state.ocr_tolva, step=5.0)
     with c4:
         oxigeno_tarde = st.number_input("Oxígeno 4:00 p.m. (mg/L):", min_value=1.0, max_value=12.0, value=5.2, step=0.1)
         temp_agua = st.number_input("Temperatura Agua (°C):", min_value=20.0, max_value=36.0, value=28.0, step=0.2)
@@ -264,7 +300,7 @@ with tab_cliente:
                 pass
         color_hex = "#00ff87" if res["semaforo"] == "VERDE" else ("#ffd166" if res["semaforo"] == "AMARILLO" else "#ff4757")
         icono_sem = "🟢" if res["semaforo"] == "VERDE" else ("🟡" if res["semaforo"] == "AMARILLO" else "🔴")
-        st.markdown(f"<div style='background-color:#162232; border:2px solid {color_hex}; border-radius:12px; padding:20px; margin-top:15px;'><h2 style='color:{color_hex}; margin-top:0;'>{icono_sem} SEMÁFORO {res['semaforo']} — {piscina_id}</h2><p style='font-size:1.15rem; font-weight:bold;'>{res['orden']}</p></div>", unsafe_allow_html=True)
+        st.markdown(f"<div style='background-color:#0d262b; border:2px solid {color_hex}; border-radius:12px; padding:20px; margin-top:15px;'><h2 style='color:{color_hex}; margin-top:0;'>{icono_sem} SEMÁFORO {res['semaforo']} — {piscina_id}</h2><p style='font-size:1.15rem; font-weight:bold;'>{res['orden']}</p></div>", unsafe_allow_html=True)
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Oxígeno Proyectado 4:00 a.m.", f"{res['ox_madrugada']} mg/L", delta=f"{round(res['ox_madrugada'] - oxigeno_tarde, 2)} mg/L")
         m2.metric("Ración Sugerida Hoy", f"{res['sacos_sugeridos']} sacos", delta=f"-{res['sacos_ahorrados']} sacos ahorro" if res["sacos_ahorrados"] > 0 else "Ración completa")
@@ -277,7 +313,7 @@ with tab_cliente:
             st.markdown("#### 📲 Informe Ejecutivo Listo para Gerencia (WhatsApp)")
             st.text_area("Vista previa:", value=informe_wa, height=160)
             url_wa = "https://wa." + "me/?text=" + urllib.parse.quote(informe_wa)
-            st.link_button("📤 Enviar Informe por WhatsApp", url_wa, use_container_width=True)
+            st.link_button("📤 Enviar Informe Ejecutivo por WhatsApp", url_wa, use_container_width=True)
 
 with tab_pro:
     st.markdown("#### 💰 Proyección Financiera de Cosecha & FCA Real")
@@ -300,6 +336,4 @@ with tab_pro:
     f2.metric("Venta Bruta Estimada", f"${ingreso_bruto:,.2f} USD")
     f3.metric("Costo Total Corrida", f"${costo_operativo_tot:,.2f} USD")
     f4.metric("Utilidad Neta Proyectada", f"${utilidad_neta:,.2f} USD", delta=f"${round(utilidad_neta / max(hectareas, 0.5), 0):,.0f} / ha")
-
-with tab_hist: st.subheader("📊 Bitácora Guardada"); regs = supabase.table("iq2411_bitacora").select("*").order("created_at", desc=True).limit(50).execute().data if supabase else []; st.dataframe(regs if regs else [{"Estado": "Aún no hay registros guardados."}], use_container_width=True, hide_index=True)
 
